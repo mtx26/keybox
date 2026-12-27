@@ -7,6 +7,7 @@ The phone opens the vault by itself with Bitwarden's official library. The serve
 - Keys grouped by project, search, a copy in one tap
 - Values hidden until asked for, hidden again after 30 seconds
 - Face ID, if you want it; the vault closes after 5 minutes without action
+- Where each key goes: GitHub, a secret or a file of your server; link a new key there from the app
 - After a change, the places where the old key must still be replaced
 
 **The app changes the vault only.** To replace the key in your services too, run [keybox-sync](docs/sync.md) on your server; otherwise replace it yourself where they read it.

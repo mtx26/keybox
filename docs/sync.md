@@ -35,7 +35,11 @@ The vault gives the values; the inventory alone says where they may go. It is a 
 - `manual`: only notified, because another side must change too (a database, a device).
 - `never`: only notified, asking to put the old value back, because it protects existing data.
 
-A key with several places follows its strictest changed place. A place unknown to the inventory or claimed by two keys is never written, and a key with an unreadable file is held.
+- `new`: `places` is a pattern (`*` stands for anything), such as `Secret GitHub Actions * (me/*)`. The places it matches can be chosen in the vault, for example from the app: they are **created, never overwritten**, then follow the vault. Without such a line, the vault cannot name a place. Limit files to a folder of their own.
+
+Any other text in « Utilisée dans » is a place only you know: treated as `manual`, with no line needed.
+
+A key with several places follows its strictest changed place. A place the inventory does not allow or claimed by two keys is never written, and a key with an unreadable file is held.
 
 Docker and GitHub do not give a secret back. For them, the first value seen in the vault is taken as the one in use, and a keyed hash of the last one applied is kept in the state. After a manual change, that place stays on the list of things already told: a second change of the same key is not notified again.
 
@@ -87,5 +91,6 @@ services:
 ## Limits
 
 - `docker.sock` gives full control of the server, and the account's password lets it read the collection: whoever controls this container has both. It opens no port. Keep the account limited to this collection.
-- Whoever can edit the collection can change the keys of the `auto` places, not choose new places.
+- Whoever can edit the collection can change the keys of the `auto` places, and create places that match a `new` line. Taking a place off a key in the vault deletes nothing where the key was.
+- A new Docker secret serves nothing until a stack mounts it.
 - The channel is the one Bitwarden's applications use; Vaultwarden must have its notifications enabled, as by default.

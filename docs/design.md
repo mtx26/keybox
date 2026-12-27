@@ -14,7 +14,7 @@ flowchart LR
 
 ## A key in the vault
 
-A login item of the collection: the value is its password, « Sert à » its note, the rest are text fields (`Service`, `Projet`, `Utilisée dans`, `Créée le`, `Expire le`, `Révoquer`, `Synchro`, `À changer avec`, `Va dans`). Dates are `YYYY-MM-DD`; `Utilisée dans` has one place per line. An item without a password is listed under « À remplir ». Other fields and attachments are kept. The last five values stay in the item's history, as with the official apps.
+A login item of the collection: the value is its password, « Sert à » its note, the rest are text fields (`Service`, `Projet`, `Utilisée dans`, `Créée le`, `Expire le`, `Révoquer`, `Synchro`, `À changer avec`, `Va dans`). Dates are `YYYY-MM-DD`; `Utilisée dans` has one place per line. An item without a password is listed under « À remplir ». The app reads three kinds of place (`web/places.js`): `Secret GitHub Actions NAME (account/repository)`, `Secret Docker name`, `Fichier path`; any other text is a place to update by hand. Other fields and attachments are kept. The last five values stay in the item's history, as with the official apps.
 
 ## Protection
 

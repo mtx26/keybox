@@ -85,8 +85,11 @@ await step("opens the vault", async () => {
 });
 await step("adds a key", async () => {
   await page.click("#add");
-  for (const [name, value] of Object.entries({ value: secret, name: "essai_cle", service: "Essai", project: "Banc", places: "Secret Docker essai", expires: "2030-01-05" })) await page.fill(`#f-edit [name=${name}]`, value);
-  await page.click("#f-edit button");
+  for (const [name, value] of Object.entries({ value: secret, name: "essai_cle", service: "Essai", project: "Banc", expires: "2030-01-05" })) await page.fill(`#f-edit [name=${name}]`, value);
+  await page.selectOption("#e-kind", "other");
+  await page.fill("#e-place input", "Le compte du banc");
+  await page.click("#e-join");
+  await page.click("#f-edit .main");
   await seen("#v-key");
   await shot("2-cle");
   assert.equal(await shown(), secret);
@@ -94,7 +97,7 @@ await step("adds a key", async () => {
 await step("edits it without a new value", async () => {
   await page.click("#edit");
   await page.fill("#f-edit [name=use]", "Vérifier l'app");
-  await page.click("#f-edit button");
+  await page.click("#f-edit .main");
   await seen("#v-key");
   assert.equal(await shown(), secret);
   assert.ok(await page.locator("#k-todo").isHidden());
@@ -102,9 +105,9 @@ await step("edits it without a new value", async () => {
 await step("changes the value and says where to replace it", async () => {
   await page.click("#edit");
   await page.fill("#f-edit [name=value]", "fausse-2");
-  await page.click("#f-edit button");
+  await page.click("#f-edit .main");
   await seen("#k-todo");
-  assert.match(await page.locator("#k-todo").textContent(), /Secret Docker essai/);
+  assert.match(await page.locator("#k-todo").textContent(), /Le compte du banc/);
   assert.equal(await shown(), "fausse-2");
 });
 await step("shows the type, blocks a locked key and links the ones to change together", async () => {
@@ -133,7 +136,7 @@ await step("shows the type, blocks a locked key and links the ones to change tog
   await seen("#k-pair");
   await page.click("#edit");
   await page.fill("#f-edit [name=value]", "fausse-3");
-  await page.click("#f-edit button");
+  await page.click("#f-edit .main");
   await seen("#k-todo");
   await shot("7-paire");
   await page.locator("#k-todo button", { hasText: "paire_b" }).click();
@@ -149,8 +152,36 @@ await step("says where a key goes", async () => {
   await shot("8-destinations");
   await page.click("#edit");
   await page.fill("#f-edit [name=value]", "fausse-4");
-  await page.click("#f-edit button");
+  await page.click("#f-edit .main");
   await page.waitForFunction(() => document.getElementById("status").textContent.includes("Lia et coachbox"));
+});
+await step("creates a key linked to GitHub, and refuses a wrong place", async () => {
+  await page.click("#v-key .back");
+  await seen("#v-list");
+  await page.click("#add");
+  for (const [name, value] of Object.entries({ value: "fausse-5", name: "jeton deploy", service: "Hébergeur", project: "Banc" })) await page.fill(`#f-edit [name=${name}]`, value);
+  await page.selectOption("#e-kind", "github");
+  assert.equal(await page.inputValue("#e-place input"), "JETON_DEPLOY");
+  await page.fill("#e-repository input", "depot");
+  await page.click("#e-join");
+  await seen("#dismiss");
+  assert.match(await page.locator("#alert").textContent(), /compte\/depot/);
+  await page.fill("#e-repository input", "moi/depot");
+  await page.locator("#e-places").scrollIntoViewIfNeeded();
+  await shot("9-relier");
+  await page.click("#e-join");
+  await page.selectOption("#e-kind", "docker"); // not joined: saving must not lose it
+  await page.fill("#e-place input", "jeton_deploy");
+  await page.click("#f-edit .main");
+  await seen("#v-key");
+  await page.waitForFunction(() => document.getElementById("status").textContent.includes("GitHub, dépôt depot"));
+  await shot("10-reliee");
+  assert.match(await page.locator("#k-type").textContent(), /Le serveur la met ici.*JETON_DEPLOY.*jeton_deploy/);
+  await page.click("#edit");
+  await page.locator("#e-where .take").first().click();
+  await page.click("#f-edit .main");
+  await seen("#v-key");
+  assert.doesNotMatch(await page.locator("#k-type").textContent(), /JETON_DEPLOY/);
 });
 await step("copies from the list", async () => {
   await page.click("#v-key .back");
