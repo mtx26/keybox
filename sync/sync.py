@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Apply the vault's keys to a server: Docker Swarm secrets, files, GitHub Actions secrets (docs/sync.md).
 
-The vault gives the values; the inventory alone says where they may go. Prints and notifies names,
-never a value.
+The vault gives the values; the inventory alone says which places may change. A place chosen in the
+vault can only be created, where the inventory allows it. Prints and notifies names, never a value.
 """
 
 import hashlib
 import hmac
 import json
 import os
+import re
 import secrets as random
 import select
 import signal
@@ -19,6 +20,7 @@ import time
 import urllib.request
 import uuid
 from collections import Counter
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 env = os.environ.get
@@ -37,6 +39,8 @@ NOTIFY_URL = env("NOTIFY_URL", "")  # a Home Assistant notify action, with its t
 NOTIFY_TOKEN = Path(env("NOTIFY_TOKEN_FILE", "/run/secrets/notify_token"))
 GITHUB_TOKEN = Path(env("GITHUB_TOKEN_FILE", "/run/secrets/github_token"))
 GITHUB_OWNER = env("GITHUB_OWNER", "")
+# What a place chosen in the vault may look like: nothing a command could read as an option.
+NAMED = re.compile(r"Secret GitHub Actions [A-Z_][A-Z0-9_]* \([\w-][\w./-]*\)|Secret Docker [a-zA-Z0-9][\w.-]*|Fichier [~/][^\s*]*")
 WAIT = 300  # seconds for a service to run with its new secret
 
 
@@ -69,7 +73,11 @@ def set_secret(name: str, value: str) -> None:
     """Swarm cannot change a secret in use. A passing one lets the name stay the same, so the stack
     files in Git stay true. The services restart twice."""
     passing = f"{name}__sync"
-    if passing in docker("secret", "ls", "--format", "{{.Name}}").split():
+    present = docker("secret", "ls", "--format", "{{.Name}}").split()
+    if name not in present and passing not in present:
+        docker("secret", "create", name, "-", value=value)
+        return
+    if passing in present:
         raise RuntimeError(f"un changement précédent n'est pas fini ({passing})")
     services = users(name)
     docker("secret", "create", passing, "-", value=value)
@@ -92,23 +100,30 @@ def set_secret(name: str, value: str) -> None:
 
 def set_file(path: str, value: str) -> None:
     target = Path(path)
-    before = target.stat()
+    mode = target.stat().st_mode & 0o777 if target.exists() else 0o600
     handle, passing = tempfile.mkstemp(dir=target.parent)
     with os.fdopen(handle, "w") as out:
         out.write(value)
-    os.chmod(passing, before.st_mode & 0o777)
+    os.chmod(passing, mode)
     os.replace(passing, target)
 
 
-def set_github(place: str, value: str) -> None:
+def github(place: str) -> tuple[str, str]:
     name, repository = place.removeprefix("Secret GitHub Actions ").rstrip(")").split(" (")
-    if "/" not in repository:
-        repository = f"{GITHUB_OWNER}/{repository}"
+    return name, repository if "/" in repository else f"{GITHUB_OWNER}/{repository}"
+
+
+def gh(*args: str, value: str | None = None) -> str:
     login = {"GH_TOKEN": GITHUB_TOKEN.read_text().strip()} if GITHUB_TOKEN.exists() else {}  # else GH_CONFIG_DIR
-    done = subprocess.run(["gh", "secret", "set", name, "-R", repository], input=value, capture_output=True, text=True,
-                          timeout=60, env={**os.environ, **login})
+    done = subprocess.run(["gh", *args], input=value, capture_output=True, text=True, timeout=60, env={**os.environ, **login})
     if done.returncode:
-        raise RuntimeError("GitHub a refusé la clé")
+        raise RuntimeError("GitHub a refusé (dépôt introuvable ou accès manquant)")
+    return done.stdout
+
+
+def set_github(place: str, value: str) -> None:
+    name, repository = github(place)
+    gh("secret", "set", name, "-R", repository, value=value)
 
 
 def host(place: str) -> str:
@@ -146,18 +161,43 @@ def moved(state: dict, place: str, value: str) -> bool:
     return state["applied"].setdefault(place, mark) != mark
 
 
+def may_create(place: str, inventory: dict[str, dict]) -> bool:
+    """A line of type « new » is a pattern: the places the vault may name by itself."""
+    return bool(NAMED.fullmatch(place)) and ".." not in place.split("/") and any(
+        line["sync"] == "new" and fnmatchcase(place, pattern) for pattern, line in inventory.items())
+
+
+def exists(place: str) -> bool:
+    if place.startswith("Secret Docker "):
+        return place.removeprefix("Secret Docker ") in docker("secret", "ls", "--format", "{{.Name}}").split()
+    if place.startswith("Secret GitHub Actions "):
+        name, repository = github(place)
+        return name in [secret["name"] for secret in json.loads(gh("secret", "list", "-R", repository, "--json", "name"))]
+    return os.path.lexists(host(place))
+
+
 def plan(keys: list[dict], inventory: dict[str, dict], state: dict) -> tuple[list, list[str]]:
     """What to change: (name, value, places), and what the owner must do."""
     todo, problems = [], []
+    # A place this program created is its own from then on.
+    inventory = {**{place: {"sync": "auto"} for place in state["created"]}, **inventory}
     claims = Counter(place for key in keys for place in key["places"])
     for key in keys:
         if any(claims[place] > 1 for place in key["places"]):
             problems.append(f"{key['name']} : emplacement donné par deux clés")
             continue
-        changed, unknown = [], []
+        changed, unknown, new = [], [], []
         for place in key["places"]:
-            if place not in inventory:
-                problems.append(f"{key['name']} : emplacement inconnu")
+            if place not in inventory or inventory[place]["sync"] == "new":
+                try:
+                    if not may_create(place, inventory):
+                        problems.append(f"{key['name']} : emplacement inconnu")
+                    elif exists(place):
+                        problems.append(f"{key['name']} : pas reliée, il y a déjà quelque chose ici ({place})")
+                    else:
+                        new.append(place)
+                except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+                    problems.append(f"{key['name']} : pas reliée, {error}")
                 continue
             if place.startswith("Fichier "):
                 try:
@@ -174,6 +214,8 @@ def plan(keys: list[dict], inventory: dict[str, dict], state: dict) -> tuple[lis
             elif moved(state, place, key["value"]):
                 changed.append(place)
         if not changed:
+            if new:
+                todo.append((key["name"], key["value"], new))
             continue
         types = {inventory[place]["sync"] for place in changed + unknown}
         if "never" in types:
@@ -181,7 +223,7 @@ def plan(keys: list[dict], inventory: dict[str, dict], state: dict) -> tuple[lis
         elif "manual" in types:
             problems.append(f"{key['name']} : changée dans le coffre, à changer à la main dans le service")
         elif not unknown:
-            todo.append((key["name"], key["value"], changed))
+            todo.append((key["name"], key["value"], changed + new))
     return todo, problems
 
 
@@ -195,7 +237,7 @@ def put(place: str, value: str) -> None:
 
 
 def once() -> None:
-    state = {"salt": random.token_hex(32), "applied": {}, "told": [], "failed": {}}
+    state = {"salt": random.token_hex(32), "applied": {}, "created": [], "told": [], "failed": {}}
     if STATE.exists():
         state |= json.loads(STATE.read_text())
     done, todo = [], []
@@ -204,7 +246,9 @@ def once() -> None:
         todo, problems = plan(read_vault(), inventory, state)
     except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
         problems = [str(error)]
+    known = {*inventory, *state["created"]} if todo else set()
     for name, value, places in todo:
+        created = [place for place in places if place not in known]
         if not APPLY:
             problems.append(f"{name} : serait changée ({', '.join(places)})")
             continue
@@ -220,11 +264,13 @@ def once() -> None:
                 problems.append(f"{name} : {error}")
                 break
             state["failed"].pop(place, None)
-            if place in state["applied"]:
+            if place in created:
+                state["created"].append(place)
+            if place in state["applied"] or place in created:
                 state["applied"][place] = mark
             save(state)
         else:
-            done.append(f"{name} : changée")
+            done.append(f"{name} : mise dans {' ; '.join(created)}" if created else f"{name} : changée")
     problems = sorted(set(problems))
     news = done + [problem for problem in problems if problem not in state["told"]]
     if news:

@@ -1,5 +1,6 @@
 import * as vault from "./vault.js";
 import { native } from "./host.js";
+import * as places from "./places.js";
 
 const IDLE = 5 * 60_000;
 const $ = (id) => document.getElementById(id);
@@ -138,6 +139,15 @@ function row(key) {
   line.append(key.service || key.name, el("small", key.filled ? state : "à remplir", late(key) ? "late" : ""));
   open.append(line);
   if (key.service) open.append(el("small", key.name, "code"));
+  if (key.places) {
+    const goes = el("small", "", "type");
+    for (const { kind, title } of links(key)) {
+      const one = el("span", "");
+      one.append(icon(kind), title);
+      goes.append(one);
+    }
+    open.append(goes);
+  }
   if (key.sync) open.append(el("small", key.pair ? `${key.sync}, avec ${key.pair.replaceAll("\n", ", ")}` : key.sync, "type"));
   open.onclick = () => (key.filled ? openKey(key) : edit(key));
   li.append(open);
@@ -192,6 +202,7 @@ async function refresh(fresh) {
   data = await call("list", fresh);
   if (data.unreadable) say(`${data.unreadable} élément(s) du coffre sont illisibles.`, true);
   draw();
+  $("repositories").replaceChildren(...[...new Set(everywhere().map(repositoryOf).filter(Boolean))].map((v) => Object.assign(document.createElement("option"), { value: v })));
   for (const [id, field] of [["services", "service"], ["projects", "project"]])
     $(id).replaceChildren(...[...new Set([...data.keys, ...data.missing].map((k) => k[field]).filter(Boolean))].map((v) => Object.assign(document.createElement("option"), { value: v })));
 }
@@ -203,16 +214,42 @@ const TYPES = {
   [vault.LOCKED]: "Cette clé ne doit pas changer : ce qu'elle protège deviendrait illisible.",
 };
 const WHERE = { "Automatique": "Le serveur la met ici", "À la main": "À remplacer toi-même ici" };
-// Where the key goes: in words when they are known, with the exact place under them.
-function destinations(key) {
-  const words = key.targets.split("\n");
-  const ul = el("ul", "", "where");
-  key.places.split("\n").filter(Boolean).forEach((place, i) => {
-    const li = el("li", "");
-    if (words[i]) li.append(el("span", words[i]));
-    li.append(el("small", place, "code"));
-    ul.append(li);
+// Each place of a key; its title is in words when they are known.
+function links(key) {
+  const words = (key.targets ?? "").split("\n");
+  return (key.places ?? "").split("\n").map((place, i) => ({ place, words: words[i] ?? "" })).filter(({ place }) => place).map(({ place, words }) => {
+    const link = places.read(place);
+    return { ...link, place, words, title: words || link.title };
   });
+}
+const everywhere = () => [...data.keys, ...data.missing].flatMap(links);
+// The account of a repository written without one, if the vault knows only one account.
+function repositoryOf({ repository = "" }) {
+  if (!repository || repository.includes("/")) return repository;
+  const accounts = new Set(everywhere().flatMap((l) => (l.repository?.includes("/") ? [l.repository.split("/")[0]] : [])));
+  return accounts.size === 1 ? `${[...accounts][0]}/${repository}` : "";
+}
+function place(link, ...more) {
+  const li = el("li", "");
+  const text = el("span", link.title);
+  if (link.code) text.append(el("small", link.code, "code"));
+  li.append(icon(link.kind), text, ...more);
+  return li;
+}
+function destinations(key) {
+  const ul = el("ul", "", "where");
+  for (const link of links(key)) {
+    const repository = repositoryOf(link);
+    if (!repository) {
+      ul.append(place(link));
+      continue;
+    }
+    const open = el("button", "", "take");
+    open.setAttribute("aria-label", `Ouvrir les secrets de ${repository} sur GitHub`);
+    open.append(icon("open"));
+    open.onclick = () => native("browse", { url: `https://github.com/${repository}/settings/secrets/actions` });
+    ul.append(place(link, open));
+  }
   return ul;
 }
 // The other keys to change at the same time, as buttons that open them.
@@ -251,15 +288,67 @@ function openKey(key, how = "pushState") {
   how ? view("key", how) : show("key");
 }
 
+// The destinations of the key being edited.
+let linked = [];
+const HINTS = {
+  github: ["Nom du secret", "Le serveur le crée dans ce dépôt. S'il existe déjà, rien n'est écrasé."],
+  docker: ["Nom du secret", "Le serveur le crée. Un service ne le lit que si sa stack le déclare."],
+  file: ["Chemin du fichier", "Le serveur le crée, dans les dossiers que tu lui as permis."],
+  other: ["Où", "À remplacer toi-même : le serveur ne connaît pas cet endroit."],
+};
+const linkField = (id) => $(id).querySelector("input");
+function drawLinks() {
+  $("e-where").replaceChildren(
+    ...linked.map((link) => {
+      const drop = el("button", "", "take");
+      drop.type = "button";
+      drop.setAttribute("aria-label", `Ne plus relier à ${link.title} ${link.code}`);
+      drop.append(icon("remove"));
+      drop.onclick = () => {
+        linked = linked.filter((l) => l !== link);
+        dirty = true;
+        drawLinks();
+        $("e-kind").focus();
+      };
+      return place(link, drop);
+    }),
+  );
+}
+function chooseKind() {
+  const kind = $("e-kind").value;
+  $("e-link").hidden = !kind;
+  if (!kind) return;
+  const name = $("f-edit").elements.name.value.trim();
+  $("e-repository").hidden = kind !== "github";
+  $("e-place").firstElementChild.textContent = HINTS[kind][0];
+  $("e-hint").textContent = HINTS[kind][1];
+  linkField("e-place").value = kind === "github" ? name.toUpperCase().replace(/[^A-Z0-9]+/g, "_") : kind === "docker" ? name.replace(/[^\w.-]+/g, "_") : "";
+}
+function join() {
+  const kind = $("e-kind").value;
+  if (!kind) return;
+  const line = places.write[kind](linkField("e-place").value.trim(), linkField("e-repository").value.trim());
+  const taken = [...data.keys, ...data.missing].find((k) => k.id !== current.id && links(k).some((l) => l.place === line));
+  if (taken) throw new Error(`Cet endroit reçoit déjà la clé ${taken.name}.`);
+  if (!linked.some((l) => l.place === line)) linked.push(...links({ places: line }));
+  $("e-kind").value = "";
+  chooseKind();
+  drawLinks();
+}
+
 function edit(key) {
   current = key;
+  linked = links(key);
   const form = $("f-edit");
   view("edit");
   form.reset();
-  for (const name of ["name", "service", "project", "use", "places", "created", "expires", "revoke"]) form.elements[name].value = key[name] ?? "";
+  for (const name of ["name", "service", "project", "use", "created", "expires", "revoke"]) form.elements[name].value = key[name] ?? "";
+  drawLinks();
+  chooseKind();
   $("e-title").textContent = key.filled ? "Modifier la clé" : key.id ? "Remplir la clé" : "Ajouter une clé";
   $("e-value").textContent = key.filled ? "Nouvelle valeur, vide pour garder l'actuelle" : "Valeur";
-  $("e-warning").textContent = TYPES[key.sync] ?? "Seul le coffre change. Les services gardent l'ancienne clé tant que tu ne la remplaces pas là où ils la lisent.";
+  $("e-warning").textContent = TYPES[key.sync] ?? (key.filled ? TYPES["À la main"] : "");
+  $("e-warning").hidden = !$("e-warning").textContent;
   const locked = key.filled && key.sync === vault.LOCKED;
   form.elements.value.required = !key.filled;
   form.elements.value.disabled = locked;
@@ -316,6 +405,8 @@ $("close").onclick = () => closed();
 $("add").onclick = () => edit({});
 $("search").oninput = draw;
 $("edit").onclick = () => edit(current);
+$("e-kind").onchange = chooseKind;
+$("e-join").onclick = act($("e-join"), join);
 $("dismiss").onclick = () => say("");
 for (const b of document.querySelectorAll(".back")) b.onclick = () => history.back();
 
@@ -335,9 +426,15 @@ async function copy(key) {
   say(`${key.service || key.name} : clé copiée. Elle reste dans le presse-papiers jusqu'à la prochaine copie.`);
 }
 $("copy").onclick = act($("copy"), () => copy(current));
-$("f-edit").onsubmit = act($("f-edit").querySelector("button"), async () => {
+$("f-edit").onsubmit = act($("f-edit").querySelector(".main"), async () => {
+  join(); // a destination typed but not yet added
   const sent = Object.fromEntries(new FormData($("f-edit")));
   const old = current;
+  sent.places = linked.map((l) => l.place).join("\n");
+  sent.targets = linked.map((l) => l.words).join("\n").trimEnd();
+  if (!old.sync && linked.length) sent.sync = linked.some((l) => l.kind === "other") ? "À la main" : "Automatique";
+  const known = links(old).map((l) => l.place);
+  const added = linked.filter((l) => l.kind !== "other" && !known.includes(l.place));
   const key = await call("save", { ...sent, id: old.id });
   await refresh(false);
   dirty = false;
@@ -355,7 +452,8 @@ $("f-edit").onsubmit = act($("f-edit").querySelector("button"), async () => {
     $("k-todo").replaceChildren(places.childElementCount ? "Le coffre a la nouvelle clé, pas les services. Remplace-la aussi ici :" : "Le coffre a la nouvelle clé, pas les services qui l'utilisent.", places);
     $("k-todo").hidden = false;
   }
-  say(key.sync === "Automatique" && sent.value?.trim() ? `Enregistrée. Le serveur la met dans quelques minutes ici : ${(key.targets || key.places).replaceAll("\n", " ; ")}.` : "Enregistrée dans le coffre.");
+  const going = key.sync === "Automatique" && sent.value?.trim() ? links(key) : added;
+  say(going.length ? `Enregistrée. Le serveur la met dans quelques minutes ici : ${going.map((l) => l.title).join(" ; ")}.` : "Enregistrée dans le coffre.");
 });
 
 // Typing a long form counts as activity.

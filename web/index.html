@@ -16,6 +16,12 @@
 <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="i-github" viewBox="0 0 24 24"><circle cx="6.500" cy="5.500" r="2.500"/><circle cx="6.500" cy="18.500" r="2.500"/><circle cx="17.500" cy="8.500" r="2.500"/><path d="M6.500 8v8M17.500 11c0 3.500-4 3.500-7 4-2 .4-4 1-4 1"/></symbol>
+<symbol id="i-docker" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="6" rx="2"/><rect x="3.500" y="13.500" width="17" height="6" rx="2"/><path d="M7 7.500h.01M7 16.500h.01"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M13.500 3.500H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9ZM13.500 3.500V9H19"/></symbol>
+<symbol id="i-other" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1-1"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M8 5h11v11M19 5 6 18"/></symbol>
+<symbol id="i-remove" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 <symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
 </svg>
 <main>
@@ -72,13 +78,30 @@
 <label>Service <input name="service" list="services" autocomplete="off"></label>
 <label>Projet <input name="project" list="projects" autocomplete="off"></label>
 </div>
+<fieldset id="e-places">
+<legend>Où va la clé</legend>
+<ul id="e-where" class="where"></ul>
+<label class="pick">Relier à <select id="e-kind">
+<option value="">Choisir une destination</option>
+<option value="github">GitHub, un secret de dépôt</option>
+<option value="docker">Serveur, un secret Docker</option>
+<option value="file">Serveur, un fichier</option>
+<option value="other">Autre, en quelques mots</option>
+</select><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></label>
+<div id="e-link" hidden>
+<label id="e-repository">Dépôt <input list="repositories" placeholder="compte/depot" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+<label id="e-place"><span></span> <input autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+<p id="e-hint" class="soft"></p>
+<button id="e-join" type="button">Relier</button>
+</div>
+<datalist id="repositories"></datalist>
+</fieldset>
 <label>Sert à <input name="use" autocomplete="off"></label>
 <div class="pair">
 <label>Créée le <input name="created" type="date"></label>
 <label>Expire le <input name="expires" type="date" aria-describedby="e-expires"></label>
 </div>
 <p id="e-expires" class="soft">Sans date d'expiration, laisse le champ vide.</p>
-<label>Utilisée dans, un endroit par ligne <textarea name="places" rows="2" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label>
 <label>Où la révoquer, lien ou explication <input name="revoke" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
 <datalist id="services"></datalist><datalist id="projects"></datalist>
 <div class="dock"><button class="main">Enregistrer dans le coffre</button></div>

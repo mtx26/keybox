@@ -34,7 +34,7 @@ button:disabled{opacity:.55}
 #other{width:100%}
 
 label{display:block;margin:16px 0;font-size:15px;color:var(--soft)}
-input,textarea{display:block;width:100%;min-width:0;min-height:50px;margin-top:5px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--plate);color:var(--ink);font:17px/1.4 system-ui,sans-serif;-webkit-appearance:none;appearance:none}
+input,textarea,select{display:block;width:100%;min-width:0;min-height:50px;margin-top:5px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--plate);color:var(--ink);font:17px/1.4 system-ui,sans-serif;-webkit-appearance:none;appearance:none}
 textarea.code{font-family:ui-monospace,Menlo,monospace}
 textarea{resize:vertical}
 ::placeholder{color:var(--soft);opacity:1}
@@ -62,7 +62,7 @@ li :focus-visible{outline-offset:-3px}
 .row span{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .row small{color:var(--soft);font-size:14px;font-weight:400;white-space:nowrap}
 .row .code{display:block;white-space:normal;font-size:13px;line-height:1.35}
-.row .type{display:block;white-space:normal;font-size:13px}
+.row .type{white-space:normal;font-size:13px}
 .row .late{color:var(--red);font-weight:600}
 .take{flex:none;width:54px;padding:0}
 .empty{margin:36px 12px;text-align:center;color:var(--soft)}
@@ -77,11 +77,25 @@ li :focus-visible{outline-offset:-3px}
 .warning{margin:14px 0;padding:12px 14px;border-radius:12px;background:var(--redbg);color:var(--red);font-size:15px}
 .warning ul{margin-top:6px;border-radius:0;background:none;list-style:disc;padding-left:20px;overflow:visible}
 .warning li{display:list-item;border:0;overflow-wrap:anywhere}
-.where li{display:block;padding:10px 16px}
-.where span{display:block}
+.where li{align-items:center;gap:12px;min-height:50px;padding:8px 0 8px 16px}
+.where li>.icon{color:var(--soft)}
+.where li>span{flex:1;min-width:0;padding-right:12px;overflow-wrap:anywhere}
 .where small{display:block;color:var(--soft);font-size:13px;overflow-wrap:anywhere}
+.where .take{min-height:44px}
+.row .type{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:2px}
+.row .type span{justify-content:start;align-items:center;gap:5px}
+.row .type .icon{width:15px;height:15px}
+fieldset{margin:22px 0;padding:0;border:0;min-width:0}
+legend{padding:0;font:650 17px/1.45 ui-rounded,system-ui,sans-serif}
+fieldset ul{margin-top:8px}
+fieldset ul:empty{display:none}
+fieldset label{margin:12px 0}
+.pick{position:relative}
+.pick select{padding-right:44px;text-overflow:ellipsis}
+.pick .icon{position:absolute;right:13px;bottom:14px;transform:rotate(-90deg);pointer-events:none}
 .warning .where{list-style:none;padding:0}
-.warning .where li{padding:6px 0}
+.warning .where li{display:flex;padding:6px 0}
+.warning .icon{color:inherit}
 .warning small{color:inherit}
 .partners button{width:100%;min-height:48px;padding:8px 16px;text-align:left;color:inherit;background:none}
 .partners span{display:block;padding:12px 16px}
