@@ -30,6 +30,8 @@ button:disabled{opacity:.55}
 #v-open{max-width:380px;margin:auto;padding-top:min(14vh,110px)}
 #v-open .blade{width:230px;margin:0 0 26px -4px}
 #v-open form{margin:18px 0}
+#face{margin:28px 0 10px}
+#other{width:100%}
 
 label{display:block;margin:16px 0;font-size:15px;color:var(--soft)}
 input,textarea{display:block;width:100%;min-width:0;min-height:50px;margin-top:5px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--plate);color:var(--ink);font:17px/1.4 system-ui,sans-serif;-webkit-appearance:none;appearance:none}

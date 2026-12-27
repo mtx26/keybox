@@ -7,3 +7,9 @@ assets/app.html
 test/out/
 HANDOFF.md
 test/out.*/
+.env
+.env.*
+!.env.example
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/

@@ -106,7 +106,7 @@ export default function App() {
           source={{ uri: page }}
           originWhitelist={["file://*"]}
           // The page never leaves itself; links go through "browse".
-          onShouldStartLoadWithRequest={(request) => request.url.split("#")[0] === page}
+          onShouldStartLoadWithRequest={(request) => request.url.startsWith("file://")}
           onMessage={answer}
           onContentProcessDidTerminate={() => web.current?.reload()}
           contentInsetAdjustmentBehavior="never"
