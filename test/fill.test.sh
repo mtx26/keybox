@@ -1,0 +1,10 @@
+#!/bin/sh
+# tools/fill.sh against the throwaway Vaultwarden of run.sh: account, collection, keys, second run.
+set -eu
+cd "$(dirname "$0")/.."
+list() { printf '{"server":"https://vault.test","email":"outil@banc.test","password":"%s","collection":"Clés","organization":"Clés","create":%s,"keys":[{"name":"A","service":"S","project":"P","places":"f1\\nf2","created":"2026-01-02","value":"-----KEY-----\\nabc\\n"},{"name":"B","places":"f3"}]}' "$1" "$2"; }
+says() { printf '%s\n' "$out" | grep -qF "$1" || { echo "FAIL $2: $out"; exit 1; }; echo "ok   $2"; }
+out=$(list motdepasse12 true | sh tools/fill.sh || :); says "trop facile" "an easy password is refused"
+out=$(list essai-du-banc-2026 true | sh tools/fill.sh || :); says "1 clés rangées et relues, 1 à remplir" "the tool makes the account and fills it"
+out=$(list essai-du-banc-2026 false | sh tools/fill.sh || :); says "0 clés rangées et relues, 0 à remplir à la main, 3 emplacements" "a second run adds nothing"
+if printf '%s' "$out" | grep -q abc; then echo "FAIL a value was printed"; exit 1; fi

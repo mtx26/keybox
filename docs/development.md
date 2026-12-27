@@ -4,7 +4,7 @@
 |---|---|
 | `npm run build` | Makes `assets/app.html` from `web/` |
 | `npm run typecheck` | Checks the shell's types |
-| `sh test/run.sh` | The page in WebKit against a throwaway Vaultwarden; screenshots in `test/out`. Needs Docker |
+| `sh test/run.sh` | The page in WebKit (`app`) and the [filling tool](filling.md) (`fill`) against a throwaway Vaultwarden; screenshots in `test/out`. Needs Docker; add `app` or `fill` to run one |
 
 CI runs all three and bundles the iOS code. The test replaces the shell: Face ID, the Keychain, the clipboard and the hidden screen are only checked on a phone.
 

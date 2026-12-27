@@ -86,6 +86,13 @@ async function api(path, method = "GET", body) {
 
 const sync = () => api("/sync?excludeDomains=true");
 
+// For tools/fill.mjs: a new organisation comes with « Default collection ».
+export async function renameCollection(name) {
+  const { client, collection } = current();
+  const { name: sealed } = client.vault().collections().encrypt({ ...collection, name });
+  await api(`/organizations/${collection.organizationId}/collections/${collection.id}`, "PUT", { name: sealed, externalId: collection.externalId, users: [], groups: [] });
+}
+
 function keep(data) {
   const mine = current();
   mine.items = data.ciphers.filter((c) => c.type === 1 && !c.deletedDate && c.collectionIds?.includes(mine.collection.id));
