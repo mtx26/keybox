@@ -5,7 +5,7 @@ import "./shell.mjs";
 import * as vault from "../web/vault.js";
 import { signUp } from "./signup.mjs";
 
-const { server, email, password, collection, organization, create, keys = [], remove = [] } = JSON.parse(await text(process.stdin));
+const { server, email, password, collection, organization, create, keys = [], remove = [], types = {}, together = [] } = JSON.parse(await text(process.stdin));
 const account = { server, email, password, device: randomUUID() };
 try {
   if (create) {
@@ -49,6 +49,25 @@ try {
       failed.push(`${key.name} : ${e.message}`);
     }
   }
+  // A key used in several places has the strictest of their types.
+  const RANK = ["Automatique", "À la main", "Ne pas changer"];
+  let typed = 0;
+  const now = await vault.list();
+  const all = [...now.keys, ...now.missing];
+  for (const key of Object.keys(types).length ? all : []) {
+    const sync = RANK[Math.max(...key.places.split("\n").map((place) => RANK.indexOf(types[place])))];
+    const places = key.places.split("\n");
+    const groups = together.filter((group) => group.some((place) => places.includes(place))).flat();
+    const pair = all.filter((k) => k.id !== key.id && k.places.split("\n").some((place) => groups.includes(place))).map((k) => k.name).join("\n");
+    if (!sync || (sync === key.sync && pair === key.pair)) continue;
+    try {
+      await vault.save({ ...key, sync, pair });
+      typed++;
+    } catch (e) {
+      failed.push(`${key.name} : ${e.message}`);
+    }
+  }
+  if (typed) console.log(`${typed} clés ont reçu leur type.`);
   console.log(`${stored} clés rangées et relues, ${empty} à remplir à la main, ${known.size} emplacements déjà connus.`);
   if (failed.length) {
     console.log(["Échecs :", ...failed].join("\n  "));

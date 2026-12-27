@@ -138,6 +138,7 @@ function row(key) {
   line.append(key.service || key.name, el("small", key.filled ? state : "à remplir", late(key) ? "late" : ""));
   open.append(line);
   if (key.service) open.append(el("small", key.name, "code"));
+  if (key.sync) open.append(el("small", key.pair ? `${key.sync}, avec ${key.pair.replaceAll("\n", ", ")}` : key.sync, "type"));
   open.onclick = () => (key.filled ? openKey(key) : edit(key));
   li.append(open);
   if (key.filled) {
@@ -174,7 +175,7 @@ function draw() {
   );
   const plain = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const words = plain($("search").value).split(/\s+/).filter(Boolean);
-  const shown = choices[filter][1].filter((k) => words.every((w) => plain([k.name, k.service, k.project, k.use, k.places].join(" ")).includes(w)));
+  const shown = choices[filter][1].filter((k) => words.every((w) => plain([k.name, k.service, k.project, k.use, k.places, k.sync].join(" ")).includes(w)));
   const groups = Object.groupBy(shown, (k) => k.project || "Sans projet");
   const order = (a, b) => a.localeCompare(b, "fr", { sensitivity: "base" });
   $("keys").replaceChildren(
@@ -195,16 +196,40 @@ async function refresh(fresh) {
     $(id).replaceChildren(...[...new Set([...data.keys, ...data.missing].map((k) => k[field]).filter(Boolean))].map((v) => Object.assign(document.createElement("option"), { value: v })));
 }
 
+// The type of a key, given by whoever fills the vault (tools/fill.sh): what happens to its services.
+const TYPES = {
+  "Automatique": "Le serveur met la nouvelle clé en place tout seul, en quelques minutes.",
+  "À la main": "Seul le coffre change. Remplace aussi la clé là où les services la lisent.",
+  [vault.LOCKED]: "Cette clé ne doit pas changer : ce qu'elle protège deviendrait illisible.",
+};
+// The other keys to change at the same time, as buttons that open them.
+function partners(key) {
+  const ul = el("ul", "", "partners");
+  for (const name of key.pair.split("\n").filter(Boolean)) {
+    const li = el("li", "");
+    const other = [...data.keys, ...data.missing].find((k) => k.name === name);
+    const open = el(other ? "button" : "span", name, "code");
+    if (other) open.onclick = () => (other.filled ? openKey(other) : edit(other));
+    li.append(open);
+    ul.append(li);
+  }
+  return ul;
+}
+
 function openKey(key, how = "pushState") {
   current = key;
   $("k-title").textContent = key.service || key.name;
   $("k-name").textContent = key.service ? key.name : "";
   blade($("k-blade"), key.name);
   $("k-todo").hidden = true;
-  const rows = [["Projet", key.project], ["Sert à", key.use], ["Utilisée dans", key.places], ["Créée le", key.created && long(key.created)], ["Expire le", key.expires && `${long(key.expires)}${late(key) ? ` (${late(key).toLowerCase()})` : ""}`]];
+  const rows = [["Projet", key.project], ["Type", key.sync], ["Sert à", key.use], ["Utilisée dans", key.places], ["Créée le", key.created && long(key.created)], ["Expire le", key.expires && `${long(key.expires)}${late(key) ? ` (${late(key).toLowerCase()})` : ""}`]];
   const link = key.revoke.startsWith("https://");
   if (!link) rows.push(["Où la révoquer", key.revoke]);
   $("k-details").replaceChildren(...rows.filter(([, v]) => v).flatMap(([t, v]) => [el("dt", t), el("dd", v)]));
+  $("k-type").textContent = TYPES[key.sync] ?? "";
+  $("k-type").hidden = !TYPES[key.sync];
+  $("k-pair").hidden = !key.pair;
+  $("k-pair").replaceChildren(el("h2", "À changer en même temps"), partners(key));
   $("k-revoke").hidden = !link;
   if (link) {
     $("k-revoke").href = key.revoke;
@@ -221,7 +246,12 @@ function edit(key) {
   for (const name of ["name", "service", "project", "use", "places", "created", "expires", "revoke"]) form.elements[name].value = key[name] ?? "";
   $("e-title").textContent = key.filled ? "Modifier la clé" : key.id ? "Remplir la clé" : "Ajouter une clé";
   $("e-value").textContent = key.filled ? "Nouvelle valeur, vide pour garder l'actuelle" : "Valeur";
+  $("e-warning").textContent = TYPES[key.sync] ?? "Seul le coffre change. Les services gardent l'ancienne clé tant que tu ne la remplaces pas là où ils la lisent.";
+  const locked = key.filled && key.sync === vault.LOCKED;
   form.elements.value.required = !key.filled;
+  form.elements.value.disabled = locked;
+  form.elements.value.parentElement.hidden = locked;
+  if (key.pair) $("e-warning").append(` À changer en même temps : ${key.pair.replaceAll("\n", ", ")}.`);
 }
 
 async function enter(button, form) {
@@ -302,13 +332,17 @@ $("f-edit").onsubmit = act($("f-edit").querySelector("button"), async () => {
     current = key;
     await new Promise((done) => (addEventListener("popstate", done, { once: true }), history.back()));
   } else openKey(key, "replaceState");
-  if (old.filled && sent.value.trim()) {
+  const changed = old.filled && sent.value?.trim();
+  if (changed && key.pair) {
+    $("k-todo").replaceChildren("Change aussi maintenant, sinon le service s'arrêtera :", partners(key));
+    $("k-todo").hidden = false;
+  } else if (changed && key.sync !== "Automatique") {
     const places = el("ul", "");
     places.append(...key.places.split("\n").filter(Boolean).map((p) => el("li", p)));
     $("k-todo").replaceChildren(places.childElementCount ? "Le coffre a la nouvelle clé, pas les services. Remplace-la aussi ici :" : "Le coffre a la nouvelle clé, pas les services qui l'utilisent.", places);
     $("k-todo").hidden = false;
   }
-  say("Enregistrée dans le coffre.");
+  say(key.sync === "Automatique" && sent.value?.trim() ? `Enregistrée. ${TYPES[key.sync]}` : "Enregistrée dans le coffre.");
 });
 
 // Typing a long form counts as activity.

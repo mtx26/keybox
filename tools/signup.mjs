@@ -16,6 +16,7 @@ export async function signUp({ server, email, password, organization }) {
     await page.click("button[type=submit]");
     const weak = page.getByText(/^Weak .*master password$/).waitFor().then(() => "weak", () => "");
     if ((await Promise.race([page.waitForURL(/#\/(setup-extension|vault)/), weak])) === "weak") throw new Error("Mot de passe trop facile à deviner : choisis-en un plus long.");
+    if (!organization) return;
     await page.goto(`${server}/#/create-organization`);
     await page.fill("input[formcontrolname=name]", organization);
     await page.fill("input[formcontrolname=billingEmail]", email);

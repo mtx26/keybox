@@ -55,6 +55,8 @@
 <div class="two"><button id="show"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg><span>Afficher</span></button><button id="copy" class="main"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copier</button></div>
 </div>
 <div id="k-todo" class="warning" hidden></div>
+<p id="k-type" class="soft" hidden></p>
+<div id="k-pair" hidden></div>
 <dl id="k-details"></dl>
 <a id="k-revoke" class="button" target="_blank" rel="noopener noreferrer" hidden></a>
 </section>
@@ -64,7 +66,7 @@
 <h1 id="e-title"></h1>
 <form id="f-edit">
 <label><span id="e-value"></span> <textarea name="value" class="code" rows="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="e-warning"></textarea></label>
-<p id="e-warning" class="warning">Seul le coffre change. Les services gardent l'ancienne clé tant que tu ne la remplaces pas là où ils la lisent.</p>
+<p id="e-warning" class="warning"></p>
 <label>Nom <input name="name" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
 <div class="pair">
 <label>Service <input name="service" list="services" autocomplete="off"></label>
