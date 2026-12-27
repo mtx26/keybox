@@ -97,9 +97,15 @@ export async function renameCollection(name) {
   await api(`/organizations/${collection.organizationId}/collections/${collection.id}`, "PUT", { name: sealed, externalId: collection.externalId, users: [], groups: [] });
 }
 
-// For tools/fill.mjs: to the vault's trash, and only a key without a value.
-export async function removeEmpty(id) {
-  if ((await decrypt(id)).login?.password) throw new Error("Cette clé a une valeur.");
+// For tools/fill.mjs: to the vault's trash, and only a key without a value, or whose value holds
+// the one of a key that stays (an address with a password in it).
+export async function remove(id, staying) {
+  const secret = (await decrypt(id)).login?.password;
+  if (secret) {
+    const others = await Promise.all(staying.map(value));
+    if (!others.some((v) => v.trim() && [v.trim(), encodeURIComponent(v.trim())].some((part) => secret.includes(part))))
+      throw new Error("Cette clé a une valeur qu'aucune autre ne contient.");
+  }
   await api(`/ciphers/${id}/delete`, "PUT");
 }
 
