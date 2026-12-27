@@ -36,6 +36,8 @@ npx eas-cli build --platform ios --profile preview
 
 The first build asks for your Apple login and registers your iPhone. The link it gives installs the app. To change the app's identifier, edit `bundleIdentifier` in `app.json`.
 
+Without Expo's build servers: put an Expo token in the repository secret `EXPO_TOKEN`, then run the workflow `ios` by hand. The build appears on expo.dev.
+
 ## More
 
 - [How it works, security and limits](docs/design.md)

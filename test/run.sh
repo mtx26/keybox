@@ -3,7 +3,7 @@
 # `run.sh app` or `run.sh fill` runs one half. Needs Docker and `npm ci && npm run build`. Leaves screenshots in test/out.
 set -eu
 cd "$(dirname "$0")/.."
-vaultwarden=vaultwarden/server:1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
+vaultwarden=vaultwarden/server:1.38.0@sha256:56a42f2a8c00a9cdc4ba9e4bcbbe752799d2fa602544b380aa487ca1013ff950
 caddy=caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 playwright=mcr.microsoft.com/playwright:v1.66.0-noble
 n=keybox-test-$$

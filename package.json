@@ -1,6 +1,6 @@
 {
   "name": "keybox",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "license": "GPL-3.0-only",
   "main": "index.ts",
@@ -26,5 +26,8 @@
     "esbuild": "0.28.2",
     "playwright-core": "1.66.0",
     "typescript": "~5.9.2"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8"
   }
 }

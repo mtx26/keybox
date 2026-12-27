@@ -44,13 +44,14 @@ export async function open({ server, email, password, device, collection }) {
   session = mine;
   try {
     const data = await sync();
-    const unlock = answer.userDecryptionOptions.masterPasswordUnlock;
+    // From the sync: since Vaultwarden 1.38 the library no longer finds it in the login answer.
+    const { salt, masterKeyWrappedUserKey, containedKeyId } = data.userDecryption.masterPasswordUnlock;
     await client.crypto().initialize_user_crypto({
       userId: data.profile.id,
       kdfParams: kdf,
       email,
       accountCryptographicState: answer.wrappedAccountCryptoState ?? { V1: { private_key: data.profile.privateKey } },
-      method: { masterPasswordUnlock: { password, master_password_unlock: unlock } },
+      method: { masterPasswordUnlock: { password, master_password_unlock: { kdf, salt, masterKeyWrappedUserKey, containedKeyId: containedKeyId ?? undefined } } },
     });
     await client.crypto().initialize_org_crypto({ organizationKeys: new Map(data.profile.organizations.map((o) => [o.id, o.key])) });
     const found = client.vault().collections().decrypt_list(data.collections).filter((c) => c.name.normalize() === collection.normalize());
