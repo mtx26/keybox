@@ -21,18 +21,20 @@ try {
     await vault.renameCollection(collection);
     await vault.open({ ...account, collection });
   }
-  const { missing: before } = await vault.list();
+  const before = await vault.list();
+  const chosen = (k) => k.places && k.places.split("\n").every((place) => remove.includes(place));
+  const staying = before.keys.filter((k) => !chosen(k)).map((k) => k.id);
   const failed = [];
   let removed = 0;
-  for (const key of before.filter((k) => k.places && k.places.split("\n").every((place) => remove.includes(place)))) {
+  for (const key of [...before.keys, ...before.missing].filter(chosen)) {
     try {
-      await vault.removeEmpty(key.id);
+      await vault.remove(key.id, staying);
       removed++;
     } catch (e) {
       failed.push(`${key.name} : ${e.message}`);
     }
   }
-  if (remove.length) console.log(`${removed} clés vides mises à la corbeille.`);
+  if (remove.length) console.log(`${removed} clés mises à la corbeille.`);
   const { keys: filled, missing } = await vault.list();
   const known = new Set([...filled, ...missing].flatMap((k) => k.places.split("\n")));
   let stored = 0;

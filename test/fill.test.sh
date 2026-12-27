@@ -18,6 +18,8 @@ out=$(printf '{"server":"https://vault.test","email":"robot@banc.test","password
   docker run --rm -i --memory 512m -v "$PWD:/w:ro" -w /w $DOCKER_ARGS mcr.microsoft.com/playwright:v1.66.0-noble node node_modules/.cache/read.mjs || :)
 says '"places":["f1","f2"],"value":"-----KEY-----\nabc\n"' "a program reads places and values"
 says '"name":"C"' "with every filled key"
-out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","remove":["f1","f2","f3"]}' | sh tools/fill.sh || :); says "1 clés vides mises à la corbeille" "only the empty key is removed"
-says "3 emplacements déjà connus" "the key with a value stays"
+out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","remove":["f1","f2","f3"]}' | sh tools/fill.sh || :); says "1 clés mises à la corbeille" "an empty key is removed"
+says "aucune autre ne contient" "a key with a value of its own stays"
+says "3 emplacements déjà connus" "nothing else is removed"
+{ printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","keys":[{"name":"D","places":"f5","value":"db://me:v4@host"}]}' | sh tools/fill.sh >/dev/null; out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","remove":["f5"]}' | sh tools/fill.sh || :); }; says "1 clés mises à la corbeille" "a key that contains another one is removed"
 if printf '%s' "$out" | grep -q abc; then echo "FAIL a value was printed"; exit 1; fi
