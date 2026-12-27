@@ -14,7 +14,7 @@ mkdir -p test/out
 
 docker network create "$n" >/dev/null
 docker run -d --name "$n-vault" --network "$n" --network-alias vault --memory 256m --tmpfs /data \
-  -e DOMAIN=https://vault.test -e I_REALLY_WANT_VOLATILE_STORAGE=true "$vaultwarden" >/dev/null
+  -e DOMAIN=https://vault.test -e I_REALLY_WANT_VOLATILE_STORAGE=true -e LOGIN_RATELIMIT_MAX_BURST=100 "$vaultwarden" >/dev/null
 # The library and the browser want HTTPS.
 docker run -d --name "$n-tls" --network "$n" --network-alias vault.test --memory 128m "$caddy" \
   sh -c 'printf "https://vault.test {\n tls internal\n reverse_proxy vault:80\n}\n" > /tmp/Caddyfile && exec caddy run --config /tmp/Caddyfile' >/dev/null
