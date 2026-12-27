@@ -271,6 +271,7 @@ function openKey(key, how = "pushState") {
   $("k-title").textContent = key.service || key.name;
   $("k-name").textContent = key.service ? key.name : "";
   blade($("k-blade"), key.name);
+  $("edit").hidden = key.filled && key.sync === vault.LOCKED;
   $("k-todo").hidden = true;
   const rows = [["Projet", key.project], ["Type", key.sync], ["Sert à", key.use], ["Créée le", key.created && long(key.created)], ["Expire le", key.expires && `${long(key.expires)}${late(key) ? ` (${late(key).toLowerCase()})` : ""}`]];
   const link = key.revoke.startsWith("https://");
@@ -349,11 +350,8 @@ function edit(key) {
   $("e-value").textContent = key.filled ? "Nouvelle valeur, vide pour garder l'actuelle" : "Valeur";
   $("e-warning").textContent = TYPES[key.sync] ?? (key.filled ? TYPES["À la main"] : "");
   $("e-warning").hidden = !$("e-warning").textContent;
-  const locked = key.filled && key.sync === vault.LOCKED;
   form.elements.value.required = !key.filled;
-  form.elements.value.disabled = locked;
-  form.elements.value.parentElement.hidden = locked;
-  if (key.targets && !locked) $("e-warning").append(` Elle va dans : ${key.targets.replaceAll("\n", " ; ")}.`);
+  if (key.targets) $("e-warning").append(` Elle va dans : ${key.targets.replaceAll("\n", " ; ")}.`);
   if (key.pair) $("e-warning").append(` À changer en même temps : ${key.pair.replaceAll("\n", ", ")}.`);
 }
 
