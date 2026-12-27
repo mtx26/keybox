@@ -41,6 +41,7 @@ GITHUB_TOKEN = Path(env("GITHUB_TOKEN_FILE", "/run/secrets/github_token"))
 GITHUB_OWNER = env("GITHUB_OWNER", "")
 # What a place chosen in the vault may look like: nothing a command could read as an option.
 NAMED = re.compile(r"Secret GitHub Actions [A-Z_][A-Z0-9_]* \([\w-][\w./-]*\)|Secret Docker [a-zA-Z0-9][\w.-]*|Fichier [~/][^\s*]*")
+KINDS = ("Secret Docker ", "Secret GitHub Actions ", "Fichier ")
 WAIT = 300  # seconds for a service to run with its new secret
 
 
@@ -73,11 +74,7 @@ def set_secret(name: str, value: str) -> None:
     """Swarm cannot change a secret in use. A passing one lets the name stay the same, so the stack
     files in Git stay true. The services restart twice."""
     passing = f"{name}__sync"
-    present = docker("secret", "ls", "--format", "{{.Name}}").split()
-    if name not in present and passing not in present:
-        docker("secret", "create", name, "-", value=value)
-        return
-    if passing in present:
+    if passing in docker("secret", "ls", "--format", "{{.Name}}").split():
         raise RuntimeError(f"un changement précédent n'est pas fini ({passing})")
     services = users(name)
     docker("secret", "create", passing, "-", value=value)
@@ -98,14 +95,20 @@ def set_secret(name: str, value: str) -> None:
     docker("secret", "rm", passing)
 
 
-def set_file(path: str, value: str) -> None:
+def set_file(path: str, value: str, new: bool) -> None:
     target = Path(path)
-    mode = target.stat().st_mode & 0o777 if target.exists() else 0o600
+    mode = 0o600 if new else target.stat().st_mode & 0o777
     handle, passing = tempfile.mkstemp(dir=target.parent)
     with os.fdopen(handle, "w") as out:
         out.write(value)
     os.chmod(passing, mode)
-    os.replace(passing, target)
+    if not new:
+        os.replace(passing, target)
+        return
+    try:
+        os.link(passing, target)  # fails if something is there
+    finally:
+        os.unlink(passing)
 
 
 def github(place: str) -> tuple[str, str]:
@@ -179,8 +182,10 @@ def exists(place: str) -> bool:
 def plan(keys: list[dict], inventory: dict[str, dict], state: dict) -> tuple[list, list[str]]:
     """What to change: (name, value, places), and what the owner must do."""
     todo, problems = [], []
-    # A place this program created is its own from then on.
-    inventory = {**{place: {"sync": "auto"} for place in state["created"]}, **inventory}
+    # A place this program created is its own, as long as the inventory allows it.
+    inventory = {**{place: {"sync": "auto"} for place in state["created"] if may_create(place, inventory)}, **inventory}
+    # Any other text is a place only the owner knows.
+    inventory = {**{place: {"sync": "manual"} for key in keys for place in key["places"] if not place.startswith(KINDS)}, **inventory}
     claims = Counter(place for key in keys for place in key["places"])
     for key in keys:
         if any(claims[place] > 1 for place in key["places"]):
@@ -227,13 +232,17 @@ def plan(keys: list[dict], inventory: dict[str, dict], state: dict) -> tuple[lis
     return todo, problems
 
 
-def put(place: str, value: str) -> None:
+def put(place: str, value: str, new: bool) -> None:
+    """A new place is only created: whatever appeared there since the plan stays."""
     if place.startswith("Secret Docker "):
-        set_secret(place.removeprefix("Secret Docker "), value)
+        name = place.removeprefix("Secret Docker ")
+        docker("secret", "create", name, "-", value=value) if new else set_secret(name, value)
     elif place.startswith("Secret GitHub Actions "):
+        if new and exists(place):
+            raise RuntimeError("il y a déjà quelque chose ici")
         set_github(place, value)
     else:
-        set_file(host(place), value)
+        set_file(host(place), value, new)
 
 
 def once() -> None:
@@ -258,7 +267,7 @@ def once() -> None:
                 problems.append(f"{name} : refusée, corrige-la dans le coffre")
                 break
             try:
-                put(place, value)
+                put(place, value, place in created)
             except (RuntimeError, OSError, subprocess.TimeoutExpired) as error:
                 state["failed"][place] = mark
                 problems.append(f"{name} : {error}")

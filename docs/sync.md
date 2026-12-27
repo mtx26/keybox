@@ -37,6 +37,8 @@ The vault gives the values; the inventory alone says where they may go. It is a 
 
 - `new`: `places` is a pattern (`*` stands for anything), such as `Secret GitHub Actions * (me/*)`. The places it matches can be chosen in the vault, for example from the app: they are **created, never overwritten**, then follow the vault. Without such a line, the vault cannot name a place. Limit files to a folder of their own.
 
+Any other text in « Utilisée dans » is a place only you know: treated as `manual`, with no line needed.
+
 A key with several places follows its strictest changed place. A place the inventory does not allow or claimed by two keys is never written, and a key with an unreadable file is held.
 
 Docker and GitHub do not give a secret back. For them, the first value seen in the vault is taken as the one in use, and a keyed hash of the last one applied is kept in the state. After a manual change, that place stays on the list of things already told: a second change of the same key is not notified again.

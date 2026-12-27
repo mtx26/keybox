@@ -5,7 +5,7 @@ import "./shell.mjs";
 import * as vault from "../web/vault.js";
 import { signUp } from "./signup.mjs";
 
-const { server, email, password, collection, organization, create, keys = [], remove = [], types = {}, together = [], targets = {} } = JSON.parse(await text(process.stdin));
+const { server, email, password, collection, organization, create, keys = [], remove = [], moved = {}, types = {}, together = [], targets = {} } = JSON.parse(await text(process.stdin));
 const account = { server, email, password, device: randomUUID() };
 try {
   if (create) {
@@ -47,6 +47,16 @@ try {
       const { id } = await vault.save(waiting ? { ...waiting, created: key.created, value: key.value } : key);
       if ((await vault.value(id)) !== (key.value ?? "")) throw new Error("la valeur relue diffère");
       key.value ? stored++ : empty++;
+    } catch (e) {
+      failed.push(`${key.name} : ${e.message}`);
+    }
+  }
+  for (const key of Object.keys(moved).length ? await vault.list().then((l) => [...l.keys, ...l.missing]) : []) {
+    const places = [...new Set(key.places.split("\n").map((place) => moved[place] ?? place))].join("\n");
+    if (places === key.places) continue;
+    try {
+      await vault.save({ ...key, places });
+      console.log(`${key.name} : emplacements mis à jour.`);
     } catch (e) {
       failed.push(`${key.name} : ${e.message}`);
     }

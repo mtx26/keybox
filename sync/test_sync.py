@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import sync
@@ -58,11 +60,32 @@ class Plan(unittest.TestCase):
             todo, problems = self.plan(("A", [NEW], "v"))
         self.assertEqual((todo, len(problems)), ([], 1))
 
+    def test_a_place_in_words_is_changed_by_hand(self):
+        state = {"salt": "s", "applied": {}, "created": []}
+        plans = [self.plan(("A", ["The shop's website"], v), state=state) for v in ("one", "two")]
+        self.assertEqual([(todo, len(problems)) for todo, problems in plans], [([], 0), ([], 1)])
+
     def test_a_created_place_follows_the_vault(self):
         state = {"salt": "s", "applied": {}, "created": [NEW]}
         state["applied"][NEW] = sync.mark_of(state, "one")
         self.assertEqual(self.plan(("A", [NEW], "one"), state=state), ([], []))
         self.assertEqual(self.plan(("A", [NEW], "two"), state=state), ([("A", "two", [NEW])], []))
+
+    def test_a_created_place_loses_its_right_with_its_pattern(self):
+        state = {"salt": "s", "applied": {}, "created": ["Fichier /old/f"]}
+        todo, problems = self.plan(("A", ["Fichier /old/f"], "new"), state=state)
+        self.assertEqual((todo, len(problems)), ([], 1))
+
+    def test_a_new_file_never_replaces_another(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "f"
+            sync.set_file(str(target), "one", True)
+            self.assertEqual((target.read_text(), target.stat().st_mode & 0o777), ("one", 0o600))
+            with self.assertRaises(FileExistsError):
+                sync.set_file(str(target), "two", True)
+            self.assertEqual((target.read_text(), len(list(Path(folder).iterdir()))), ("one", 1))
+            sync.set_file(str(target), "two", False)
+            self.assertEqual(target.read_text(), "two")
 
     def test_a_secret_starts_from_the_first_value_seen(self):
         state = {"salt": "s", "applied": {}, "created": []}
