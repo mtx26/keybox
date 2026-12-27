@@ -77,6 +77,12 @@ li :focus-visible{outline-offset:-3px}
 .warning{margin:14px 0;padding:12px 14px;border-radius:12px;background:var(--redbg);color:var(--red);font-size:15px}
 .warning ul{margin-top:6px;border-radius:0;background:none;list-style:disc;padding-left:20px;overflow:visible}
 .warning li{display:list-item;border:0;overflow-wrap:anywhere}
+.where li{display:block;padding:10px 16px}
+.where span{display:block}
+.where small{display:block;color:var(--soft);font-size:13px;overflow-wrap:anywhere}
+.warning .where{list-style:none;padding:0}
+.warning .where li{padding:6px 0}
+.warning small{color:inherit}
 .partners button{width:100%;min-height:48px;padding:8px 16px;text-align:left;color:inherit;background:none}
 .partners span{display:block;padding:12px 16px}
 .warning .partners{list-style:none;padding:0}

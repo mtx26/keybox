@@ -141,6 +141,17 @@ await step("shows the type, blocks a locked key and links the ones to change tog
   await page.click("#v-key .back");
   await seen("#v-key");
 });
+await step("says where a key goes", async () => {
+  await page.click("#v-key .back");
+  await seen("#v-list");
+  await page.locator(".row", { hasText: "Automate" }).click();
+  await page.waitForFunction(() => document.getElementById("k-type").textContent.includes("Lia et coachbox"));
+  await shot("8-destinations");
+  await page.click("#edit");
+  await page.fill("#f-edit [name=value]", "fausse-4");
+  await page.click("#f-edit button");
+  await page.waitForFunction(() => document.getElementById("status").textContent.includes("Lia et coachbox"));
+});
 await step("copies from the list", async () => {
   await page.click("#v-key .back");
   await seen("#v-list");
