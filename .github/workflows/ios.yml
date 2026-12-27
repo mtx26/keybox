@@ -1,0 +1,35 @@
+name: ios
+
+# Builds the signed app without Expo's build servers, then uploads it to expo.dev, where the iPhone installs it.
+# Needs the secret EXPO_TOKEN and a first `eas build`, which made the certificate.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS: npx --yes eas-cli@28.5.0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The full log names the devices and the certificate's owner: a public repository must not show it.
+      - name: Build
+        run: |
+          command -v fastlane >/dev/null || brew install fastlane
+          $EAS build --platform ios --profile preview --local --non-interactive --freeze-credentials --output "$RUNNER_TEMP/keybox.ipa" > "$RUNNER_TEMP/log" 2>&1 || {
+            grep -iE 'error|failed' "$RUNNER_TEMP/log" | sed -E 's/[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{40}/<id>/g; s/(Apple|iPhone) (Distribution|Development):.*/<certificate>/; s/[^ ]+@[^ ]+/<address>/g' | tail -40
+            exit 1
+          }
+      - name: Upload
+        run: $EAS upload --platform ios --build-path "$RUNNER_TEMP/keybox.ipa" --non-interactive > "$RUNNER_TEMP/log" 2>&1 || { echo "The upload failed."; exit 1; }
