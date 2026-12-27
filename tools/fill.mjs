@@ -38,9 +38,11 @@ try {
   let stored = 0;
   let empty = 0;
   for (const key of keys) {
-    if (key.places.split("\n").some((place) => known.has(place))) continue;
+    const places = key.places.split("\n");
+    const waiting = key.value && missing.find((k) => k.places.split("\n").some((place) => places.includes(place)));
+    if (!waiting && places.some((place) => known.has(place))) continue;
     try {
-      const { id } = await vault.save(key);
+      const { id } = await vault.save(waiting ? { ...waiting, created: key.created, value: key.value } : key);
       if ((await vault.value(id)) !== (key.value ?? "")) throw new Error("la valeur relue diffère");
       key.value ? stored++ : empty++;
     } catch (e) {
