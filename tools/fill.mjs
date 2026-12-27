@@ -5,7 +5,7 @@ import "./shell.mjs";
 import * as vault from "../web/vault.js";
 import { signUp } from "./signup.mjs";
 
-const { server, email, password, collection, organization, create, keys } = JSON.parse(await text(process.stdin));
+const { server, email, password, collection, organization, create, keys = [], remove = [] } = JSON.parse(await text(process.stdin));
 const account = { server, email, password, device: randomUUID() };
 try {
   if (create) {
@@ -21,11 +21,22 @@ try {
     await vault.renameCollection(collection);
     await vault.open({ ...account, collection });
   }
+  const { missing: before } = await vault.list();
+  const failed = [];
+  let removed = 0;
+  for (const key of before.filter((k) => k.places && k.places.split("\n").every((place) => remove.includes(place)))) {
+    try {
+      await vault.removeEmpty(key.id);
+      removed++;
+    } catch (e) {
+      failed.push(`${key.name} : ${e.message}`);
+    }
+  }
+  if (remove.length) console.log(`${removed} clés vides mises à la corbeille.`);
   const { keys: filled, missing } = await vault.list();
   const known = new Set([...filled, ...missing].flatMap((k) => k.places.split("\n")));
   let stored = 0;
   let empty = 0;
-  const failed = [];
   for (const key of keys) {
     if (key.places.split("\n").some((place) => known.has(place))) continue;
     try {
