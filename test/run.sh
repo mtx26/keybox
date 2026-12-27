@@ -1,0 +1,31 @@
+#!/bin/sh
+# Tests the page of the application in WebKit against a real, throwaway Vaultwarden.
+# Needs Docker and `npm ci && npm run build`. Leaves screenshots in test/out.
+set -eu
+cd "$(dirname "$0")/.."
+vaultwarden=vaultwarden/server:1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
+caddy=caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+playwright=mcr.microsoft.com/playwright:v1.66.0-noble
+n=keybox-test-$$
+work=$(mktemp -d "$PWD/test/out.XXXXXX")
+clean() { docker rm -f "$n-vault" "$n-tls" >/dev/null 2>&1 || :; docker network rm "$n" >/dev/null 2>&1 || :; rm -rf "$work"; }
+trap clean EXIT INT TERM
+mkdir -p test/out
+
+docker network create "$n" >/dev/null
+docker run -d --name "$n-vault" --network "$n" --network-alias vault --memory 256m --tmpfs /data \
+  -e DOMAIN=https://vault.test -e I_REALLY_WANT_VOLATILE_STORAGE=true "$vaultwarden" >/dev/null
+# The library and the browser want HTTPS.
+docker run -d --name "$n-tls" --network "$n" --network-alias vault.test --memory 128m "$caddy" \
+  sh -c 'printf "https://vault.test {\n tls internal\n reverse_proxy vault:80\n}\n" > /tmp/Caddyfile && exec caddy run --config /tmp/Caddyfile' >/dev/null
+i=0
+until docker cp "$n-tls:/data/caddy/pki/authorities/local/root.crt" "$work/root.crt" >/dev/null 2>&1; do
+  i=$((i + 1)); [ "$i" -lt 30 ] || { docker logs "$n-tls"; exit 1; }; sleep 1
+done
+chmod 755 "$work"; chmod 644 "$work/root.crt"
+
+docker run --rm --network "$n" --memory 1g --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD:/w" -v "$work/root.crt:/root.crt:ro" -w /w -e NODE_EXTRA_CA_CERTS=/root.crt \
+  -e SERVER=https://vault.test -e EMAIL=essai@banc.test -e PASSWORD=essai-du-banc-2026 \
+  -e "COLLECTION=Default collection" -e OUT=/w/test/out \
+  "$playwright" sh -c 'node test/setup.mjs && node test/app.test.mjs'

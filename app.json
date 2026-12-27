@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Mes clés",
+    "slug": "keybox",
+    "version": "0.1.0",
+    "platforms": ["ios"],
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.mtx26.keybox",
+      "supportsTablet": false,
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false, "CFBundleDevelopmentRegion": "fr" }
+    },
+    "plugins": [
+      ["expo-secure-store", { "faceIDPermission": "Face ID ouvre ton coffre de clés." }],
+      "expo-asset",
+      "expo-status-bar"
+    ]
+  }
+}

@@ -1,0 +1,141 @@
+// The page of the application in WebKit, against a real Vaultwarden (test/run.sh). A stand-in for
+// the native shell answers its messages.
+import assert from "node:assert/strict";
+import { webkit, devices } from "playwright-core";
+
+const [server, email, password, collection, out] = [process.env.SERVER, process.env.EMAIL, process.env.PASSWORD, process.env.COLLECTION, process.env.OUT];
+const browser = await webkit.launch();
+const context = await browser.newContext({ ...devices["iPhone 13"], locale: "fr-BE", colorScheme: process.env.SCHEME || "light" });
+const page = await context.newPage();
+page.setDefaultTimeout(8000);
+
+const errors = [];
+const urls = [];
+const bodies = [];
+let copied = "";
+let kept = null;
+let settings = { collection, device: "5b0ae5a3-6f51-4c3b-9d4b-0f4a3a4c0002", remembered: false };
+const actions = {
+  settings: () => settings,
+  server: () => {},
+  fetch: async (m) => {
+    urls.push(m.url);
+    bodies.push(m.body ?? "");
+    assert.ok(m.url.startsWith(`${server}/`));
+    const res = await fetch(m.url, { method: m.method, headers: m.headers, body: m.body });
+    return { status: res.status, headers: { "content-type": res.headers.get("content-type") ?? "" }, text: await res.text() };
+  },
+  remember: ({ server, email, password }) => ((kept = password), (settings = { ...settings, server, email, remembered: Boolean(password) })),
+  password: () => kept,
+  copy: (m) => void (copied = m.text),
+  browse: () => {},
+};
+await page.exposeFunction("toShell", async (data) => {
+  const message = JSON.parse(data);
+  const reply = { id: message.id };
+  try {
+    reply.value = await actions[message.type](message);
+  } catch (e) {
+    reply.error = e.message;
+  }
+  page.evaluate((r) => window.fromNative(r), reply).catch(() => {});
+});
+await page.addInitScript(() => (window.ReactNativeWebView = { postMessage: (data) => window.toShell(data) }));
+page.on("pageerror", (e) => errors.push(e.message));
+
+const seen = (selector) => page.waitForSelector(`${selector}:not([hidden])`);
+const shot = (name) => out && page.screenshot({ path: `${out}/${name}.png` });
+const shown = async () => {
+  await page.click("#show");
+  await seen("#k-value");
+  return page.locator("#k-value").textContent();
+};
+const step = async (name, work) => {
+  const start = Date.now();
+  try {
+    await work();
+    console.log(`ok   ${name} (${Date.now() - start} ms)`);
+  } catch (e) {
+    console.log(`FAIL ${name}: ${e.message.slice(0, 400)}`);
+    console.log("message:", await page.locator("#alert").textContent(), errors);
+    await shot("fail");
+    await browser.close();
+    process.exit(1);
+  }
+};
+const secret = `fausse-valeur-${Date.now()}\nligne 2\n`;
+
+await step("a refused password", async () => {
+  await page.goto(new URL("../assets/app.html", import.meta.url).href);
+  await seen("#v-open");
+  await shot("1-ouvrir");
+  await page.fill("[name=server]", server);
+  await page.fill("[name=email]", email);
+  await page.fill("[name=password]", "faux");
+  await page.click("#f-open button");
+  await seen("#dismiss");
+  assert.match(await page.locator("#alert").textContent(), /refusé/);
+  await page.click("#dismiss");
+});
+await step("opens the vault", async () => {
+  await page.fill("[name=password]", password);
+  await page.click("#f-open button");
+  await seen("#v-list");
+  assert.equal(await page.inputValue("[name=password]"), "");
+});
+await step("adds a key", async () => {
+  await page.click("#add");
+  for (const [name, value] of Object.entries({ value: secret, name: "essai_cle", service: "Essai", project: "Banc", places: "Secret Docker essai", expires: "2030-01-05" })) await page.fill(`#f-edit [name=${name}]`, value);
+  await page.click("#f-edit button");
+  await seen("#v-key");
+  await shot("2-cle");
+  assert.equal(await shown(), secret);
+});
+await step("edits it without a new value", async () => {
+  await page.click("#edit");
+  await page.fill("#f-edit [name=use]", "Vérifier l'app");
+  await page.click("#f-edit button");
+  await seen("#v-key");
+  assert.equal(await shown(), secret);
+  assert.ok(await page.locator("#k-todo").isHidden());
+});
+await step("changes the value and says where to replace it", async () => {
+  await page.click("#edit");
+  await page.fill("#f-edit [name=value]", "fausse-2");
+  await page.click("#f-edit button");
+  await seen("#k-todo");
+  assert.match(await page.locator("#k-todo").textContent(), /Secret Docker essai/);
+  assert.equal(await shown(), "fausse-2");
+});
+await step("copies from the list", async () => {
+  await page.click("#v-key .back");
+  await seen("#v-list");
+  await shot("3-liste");
+  await page.fill("#search", "essai banc");
+  await page.locator(".take").first().click();
+  await page.waitForFunction(() => document.getElementById("status").textContent.includes("copiée"));
+  assert.equal(copied, "fausse-2");
+});
+await step("closes, then opens with the remembered password", async () => {
+  await page.click("#close");
+  await seen("#face");
+  await shot("4-face-id");
+  assert.equal(await page.locator("#keys").textContent(), "");
+  await page.click("#face");
+  await seen("#v-list");
+});
+await step("closes by itself, also after the phone slept", async () => {
+  await page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 6 * 60_000;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await seen("#v-open");
+});
+await step("nothing readable left the phone, and no page error", async () => {
+  const sent = bodies.join("\n") + urls.join("\n");
+  for (const clear of [password, "fausse-valeur", "fausse-2", "essai_cle"]) assert.ok(!sent.includes(clear), clear);
+  assert.deepEqual(errors, []);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+});
+await browser.close();

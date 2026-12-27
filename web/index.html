@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#e6ebee" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#111a20" media="(prefers-color-scheme:dark)">
+<title>Mes clés</title>
+<!--policy-->
+<!--style-->
+</head>
+<body>
+<svg hidden aria-hidden="true">
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 5.5v-.5a2 2 0 0 0-2-2H5.500a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h.5"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
+</svg>
+<main>
+
+<section id="v-open" hidden>
+<svg class="blade" viewBox="0 0 320 84" aria-hidden="true"><path/></svg>
+<h1>Mes clés</h1>
+<form id="f-open">
+<label>Adresse de Vaultwarden <input name="server" type="url" inputmode="url" placeholder="https://coffre.exemple.be" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+<label>Adresse e-mail du compte <input name="email" type="email" autocomplete="username" spellcheck="false" required></label>
+<label>Mot de passe <input name="password" type="password" autocomplete="current-password" required></label>
+<label class="check"><input name="remember" type="checkbox" checked> Ouvrir avec Face ID la prochaine fois</label>
+<button class="main">Ouvrir le coffre</button>
+</form>
+<button id="face" class="main" hidden>Ouvrir avec Face ID</button>
+<button id="other" class="quiet" hidden>Utiliser le mot de passe</button>
+<p id="o-help" class="soft">Le coffre s'ouvre sur ce téléphone. Aucune clé ne passe en clair par le serveur.</p>
+</section>
+
+<section id="v-list" hidden>
+<header class="bar"><h1>Mes clés</h1><button id="close" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><span>Fermer<small id="left"></small></span></button></header>
+<div class="tools">
+<label class="search"><svg class="icon" aria-hidden="true"><use href="#i-find"/></svg><input id="search" type="search" placeholder="Service, projet, nom…" aria-label="Chercher une clé" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
+<div id="filters" role="group" aria-label="Clés à afficher"></div>
+</div>
+<div id="keys"></div>
+<div class="dock"><button id="add" class="main"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Ajouter une clé</button></div>
+</section>
+
+<section id="v-key" hidden>
+<header class="bar"><button class="quiet back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Mes clés</button><button id="edit" class="quiet">Modifier</button></header>
+<h1 id="k-title"></h1>
+<p id="k-name" class="code" translate="no"></p>
+<div class="tag">
+<svg id="k-blade" class="blade" viewBox="0 0 320 84" role="img" aria-label="Valeur masquée"><path/></svg>
+<p id="k-value" class="code" translate="no" hidden></p>
+<div class="two"><button id="show"><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg><span>Afficher</span></button><button id="copy" class="main"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copier</button></div>
+</div>
+<div id="k-todo" class="warning" hidden></div>
+<dl id="k-details"></dl>
+<a id="k-revoke" class="button" target="_blank" rel="noopener noreferrer" hidden></a>
+</section>
+
+<section id="v-edit" hidden>
+<header class="bar"><button class="quiet back"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Annuler</button></header>
+<h1 id="e-title"></h1>
+<form id="f-edit">
+<label><span id="e-value"></span> <textarea name="value" class="code" rows="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="e-warning"></textarea></label>
+<p id="e-warning" class="warning">Seul le coffre change. Les services gardent l'ancienne clé tant que tu ne la remplaces pas là où ils la lisent.</p>
+<label>Nom <input name="name" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<div class="pair">
+<label>Service <input name="service" list="services" autocomplete="off"></label>
+<label>Projet <input name="project" list="projects" autocomplete="off"></label>
+</div>
+<label>Sert à <input name="use" autocomplete="off"></label>
+<div class="pair">
+<label>Créée le <input name="created" type="date"></label>
+<label>Expire le <input name="expires" type="date" aria-describedby="e-expires"></label>
+</div>
+<p id="e-expires" class="soft">Sans date d'expiration, laisse le champ vide.</p>
+<label>Utilisée dans, un endroit par ligne <textarea name="places" rows="2" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></label>
+<label>Où la révoquer, lien ou explication <input name="revoke" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+<datalist id="services"></datalist><datalist id="projects"></datalist>
+<div class="dock"><button class="main">Enregistrer dans le coffre</button></div>
+</form>
+</section>
+</main>
+<div id="notice" hidden><p id="status" role="status"></p><p id="alert" role="alert"></p><button id="dismiss" class="quiet">OK</button></div>
+<!--code-->
+</body>
+</html>

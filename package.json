@@ -1,0 +1,30 @@
+{
+  "name": "keybox",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "main": "index.ts",
+  "scripts": {
+    "build": "node web/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "eas-build-post-install": "npm run build"
+  },
+  "dependencies": {
+    "expo": "~58.1.5",
+    "expo-asset": "~58.0.21",
+    "expo-clipboard": "~58.0.4",
+    "expo-secure-store": "~58.0.4",
+    "expo-status-bar": "~58.0.6",
+    "react": "^19.3.0",
+    "react-native": "^0.88.2",
+    "react-native-webview": "14.0.1",
+    "typescript": "~6.0.3"
+  },
+  "devDependencies": {
+    "@bitwarden/sdk-internal": "0.2.0-main.1390",
+    "@types/react": "^19.3.4",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0",
+    "typescript": "~5.9.2"
+  }
+}
