@@ -1,6 +1,6 @@
 #!/bin/sh
 # Tests the page of the application in WebKit against a real, throwaway Vaultwarden.
-# Needs Docker and `npm ci && npm run build`. Leaves screenshots in test/out.
+# `run.sh app` or `run.sh fill` runs one half. Needs Docker and `npm ci && npm run build`. Leaves screenshots in test/out.
 set -eu
 cd "$(dirname "$0")/.."
 vaultwarden=vaultwarden/server:1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
@@ -24,8 +24,10 @@ until docker cp "$n-tls:/data/caddy/pki/authorities/local/root.crt" "$work/root.
 done
 chmod 755 "$work"; chmod 644 "$work/root.crt"
 
-docker run --rm --network "$n" --memory 1g --user "$(id -u):$(id -g)" -e HOME=/tmp \
-  -v "$PWD:/w" -v "$work/root.crt:/root.crt:ro" -w /w -e NODE_EXTRA_CA_CERTS=/root.crt \
+[ "${1:-}" = fill ] || docker run --rm --network "$n" --memory 1g --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD:/w" -v "$work/root.crt:/root.crt:ro" -w /w -e NODE_EXTRA_CA_CERTS=/root.crt -e TEST_TLS=1 \
   -e SERVER=https://vault.test -e EMAIL=essai@banc.test -e PASSWORD=essai-du-banc-2026 \
   -e "COLLECTION=Default collection" -e OUT=/w/test/out \
   "$playwright" sh -c 'node test/setup.mjs && node test/app.test.mjs'
+
+[ "${1:-}" = app ] || DOCKER_ARGS="--network $n -v $work/root.crt:/root.crt:ro -e NODE_EXTRA_CA_CERTS=/root.crt -e TEST_TLS=1" sh test/fill.test.sh

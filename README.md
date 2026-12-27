@@ -19,6 +19,8 @@ In Vaultwarden's web page:
 2. Create an account for the app and invite it to the organisation. Under « More settings », choose the permission « Edit items » **before** the collection.
 3. Confirm the account in the organisation.
 
+`tools/fill.sh` does this and stores a first list of keys ([filling](docs/filling.md)).
+
 A separate account limits what the app can reach to this collection. Its password must be long and unique; two-step login is not supported.
 
 ## Install
