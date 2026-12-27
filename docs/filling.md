@@ -13,7 +13,13 @@
 - `create`: signs up through Vaultwarden's own web page, then makes the organisation. Vaultwarden must accept the address: open sign-ups, or an invitation. The account then owns this organisation and sees nothing else. Its collection takes the name `collection`.
 - A key without a value is stored empty: the app lists it under « À remplir ».
 - A key with a place the vault already knows is skipped, or receives the value if it had none, so a stopped run can be started again. If it stopped between the account and the organisation, make the organisation by hand in Vaultwarden's web page, then use `"create": false`.
+- `types`: `{ "<place>": "Automatique" | "À la main" | "Ne pas changer" }`, written in the field `Synchro` of the keys that have this place; the strictest wins. The app then says what a change does. The app refuses a new value for « Ne pas changer »; Vaultwarden's own page does not know this. The program that applies the keys keeps its own rules.
+- `together`, with `types`: groups of places whose keys must change at the same time, `[["<place>", "<place>"]]`. Written in the field `À changer avec`; the app links these keys.
 - `remove`: a list of places. Keys without a value whose places are all in it go to the vault's trash; a key with a value is never removed.
 - Each stored value is read back and compared.
 
 The list holds secrets: send it through a pipe, never a file.
+
+## Reading the vault from a program
+
+`tools/read.sh` takes `server`, `email`, `password`, `device` (a UUID, the same each time) and `collection` as JSON on its standard input, and writes `{ "keys": [{ "name", "places": [], "value" }], "unreadable": 0 }`. Keys without a value are left out. It refuses to write to a terminal. An account that can only view the collection is enough: `tools/fill.sh reader` makes one from `{ "server", "email", "password", "collection", "reader": { "email", "password" } }`, where the first account owns the organisation. Vaultwarden must allow invitations.

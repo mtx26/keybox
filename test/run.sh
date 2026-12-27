@@ -24,6 +24,7 @@ until docker cp "$n-tls:/data/caddy/pki/authorities/local/root.crt" "$work/root.
 done
 chmod 755 "$work"; chmod 644 "$work/root.crt"
 
+[ "${1:-}" = fill ] || npx esbuild test/prepare.mjs --bundle --platform=node --format=esm --loader:.wasm=binary --log-level=error --outfile=node_modules/.cache/prepare.mjs
 [ "${1:-}" = fill ] || docker run --rm --network "$n" --memory 1g --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD:/w" -v "$work/root.crt:/root.crt:ro" -w /w -e NODE_EXTRA_CA_CERTS=/root.crt -e TEST_TLS=1 \
   -e SERVER=https://vault.test -e EMAIL=essai@banc.test -e PASSWORD=essai-du-banc-2026 \

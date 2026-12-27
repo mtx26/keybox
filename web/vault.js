@@ -6,7 +6,8 @@ import wasm from "@bitwarden/sdk-internal/bitwarden_wasm_internal_bg.wasm";
 import { refusal } from "./host.js";
 
 const VERSION = "2026.11.2"; // of the official clients this library goes with
-const FIELDS = { service: "Service", project: "Projet", places: "Utilisée dans", created: "Créée le", expires: "Expire le", revoke: "Révoquer" };
+const FIELDS = { service: "Service", project: "Projet", places: "Utilisée dans", created: "Créée le", expires: "Expire le", revoke: "Révoquer", sync: "Synchro", pair: "À changer avec" }
+export const LOCKED = "Ne pas changer";
 
 let ready;
 let session = null; // { client, token, api, collection, items }
@@ -99,6 +100,16 @@ export async function removeEmpty(id) {
   await api(`/ciphers/${id}/delete`, "PUT");
 }
 
+// For tools/reader.mjs: an account that can only view the collection. Its owner still has to confirm it.
+export async function inviteReader(email) {
+  const { collection } = current();
+  await api(`/organizations/${collection.organizationId}/users/invite`, "POST", {
+    emails: [email], type: 2, permissions: {}, groups: [], accessSecretsManager: false,
+    collections: [{ id: collection.id, readOnly: true, hidePasswords: false, manage: false }],
+  });
+  return collection.organizationId;
+}
+
 function keep(data) {
   const mine = current();
   mine.items = data.ciphers.filter((c) => c.type === 1 && !c.deletedDate && c.collectionIds?.includes(mine.collection.id));
@@ -139,8 +150,9 @@ export async function save(form) {
   const before = old && describe(old);
   // Untrimmed: a private key ends with a line break.
   const secret = form.value?.trim() ? form.value : "";
-  const key = Object.fromEntries(["name", "use", ...Object.keys(FIELDS)].map((name) => [name, (form[name] ?? "").trim()]));
+  const key = Object.fromEntries(["name", "use", ...Object.keys(FIELDS)].map((name) => [name, (form[name] ?? before?.[name] ?? "").trim()]));
   if (!key.name) throw new Error("Il faut un nom.");
+  if (secret && before?.filled && before.sync === LOCKED && secret !== old.login.password) throw new Error("Cette clé ne doit pas changer : ce qu'elle protège deviendrait illisible.");
   // A new value is a new key, unless the form gives its date.
   if (secret && (!key.created || (before?.filled && key.created === before.created))) key.created = today();
   const now = new Date().toISOString();
