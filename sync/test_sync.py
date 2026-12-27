@@ -25,7 +25,23 @@ class Plan(unittest.TestCase):
         todo, problems = self.plan(("A", ["Fichier /etc/passwd"], "new"))
         self.assertEqual((todo, len(problems)), ([], 1))
         todo, problems = self.plan(("A", [AUTO], "old"), ("B", [AUTO], "new"))
-        self.assertEqual((todo, len(problems)), ([], 1))
+        self.assertEqual((todo, len(problems)), ([], 2))
+
+        todo, problems = self.plan(("B", [AUTO], "new"), ("A", [AUTO], "old"))
+        self.assertEqual((todo, len(problems)), ([], 2))
+
+    def test_an_unreadable_place_holds_the_whole_key(self):
+        state = {"salt": "s", "applied": {HUB: "other"}}
+        for place in (AUTO, MANUAL):
+            with mock.patch.object(sync.Path, "read_text", side_effect=OSError):
+                todo, problems = sync.plan([{"name": "A", "places": [HUB, place], "value": "new"}], INVENTORY, state)
+            self.assertEqual((todo, len(problems)), ([], 1))
+
+    def test_a_change_of_an_unreadable_manual_file_is_told(self):
+        state = {"salt": "s", "applied": {}}
+        with mock.patch.object(sync.Path, "read_text", side_effect=OSError):
+            plans = [sync.plan([{"name": "A", "places": [MANUAL], "value": v}], INVENTORY, state) for v in ("one", "one", "two")]
+        self.assertEqual([(todo, len(problems)) for todo, problems in plans], [([], 0), ([], 0), ([], 1)])
 
     def test_a_secret_starts_from_the_first_value_seen(self):
         state = {"salt": "s", "applied": {}}

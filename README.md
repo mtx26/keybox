@@ -9,7 +9,7 @@ The phone opens the vault by itself with Bitwarden's official library. The serve
 - Face ID, if you want it; the vault closes after 5 minutes without action
 - After a change, the places where the old key must still be replaced
 
-**It changes the vault only.** Your services keep the old key until you replace it where they read it.
+**The app changes the vault only.** To replace the key in your services too, run [keybox-sync](docs/sync.md) on your server; otherwise replace it yourself where they read it.
 
 ## Prepare the vault
 
@@ -38,6 +38,7 @@ The first build asks for your Apple login and registers your iPhone. The link it
 ## More
 
 - [How it works, security and limits](docs/design.md)
+- [Making a server follow the vault](docs/sync.md)
 - [Development](docs/development.md)
 
 Licence: [GPL-3.0](LICENSE), like Bitwarden's library. keybox is not affiliated with Bitwarden or Vaultwarden.

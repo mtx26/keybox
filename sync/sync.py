@@ -10,12 +10,15 @@ import hmac
 import json
 import os
 import secrets as random
+import select
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.request
 import uuid
+from collections import Counter
 from pathlib import Path
 
 env = os.environ.get
@@ -27,8 +30,9 @@ STATE = Path(env("STATE_FILE", "/state/state.json"))
 HOST = env("HOST_ROOT", "/host")  # where the server's files are mounted
 HOME = env("HOST_HOME", "/root")  # what ~ means in the inventory
 READER = env("READER", "/app/read.mjs")
+WATCHER = env("WATCHER", "/app/watch.mjs")
 APPLY = env("APPLY", "false") == "true"
-INTERVAL = int(env("INTERVAL", "300"))
+INTERVAL = int(env("INTERVAL", "3600"))  # seconds between two passes when the vault says nothing
 NOTIFY_URL = env("NOTIFY_URL", "")  # a Home Assistant notify action, with its token
 NOTIFY_TOKEN = Path(env("NOTIFY_TOKEN_FILE", "/run/secrets/notify_token"))
 GITHUB_TOKEN = Path(env("GITHUB_TOKEN_FILE", "/run/secrets/github_token"))
@@ -112,10 +116,13 @@ def host(place: str) -> str:
     return HOST + (HOME + path[1:] if path.startswith("~/") else path)
 
 
-def read_vault() -> list[dict]:
+def login() -> str:
     account = json.loads(ACCOUNT.read_text())
-    order = {"server": SERVER, "collection": COLLECTION, "device": str(uuid.uuid5(uuid.NAMESPACE_DNS, account["email"])), **account}
-    done = subprocess.run(["node", READER], input=json.dumps(order), capture_output=True, text=True, timeout=120)
+    return json.dumps({"server": SERVER, "collection": COLLECTION, "device": str(uuid.uuid5(uuid.NAMESPACE_DNS, account["email"])), **account})
+
+
+def read_vault() -> list[dict]:
+    done = subprocess.run(["node", READER], input=login(), capture_output=True, text=True, timeout=120)
     if done.returncode:
         raise RuntimeError(f"coffre illisible : {done.stderr.strip()[-200:]}")
     return json.loads(done.stdout)["keys"]
@@ -133,39 +140,47 @@ def mark_of(state: dict, value: str) -> str:
     return hmac.new(state["salt"].encode(), value.strip().encode(), hashlib.sha256).hexdigest()
 
 
+def moved(state: dict, place: str, value: str) -> bool:
+    """For a place that cannot be read back: is this another value than the last one applied?"""
+    mark = mark_of(state, value)
+    return state["applied"].setdefault(place, mark) != mark
+
+
 def plan(keys: list[dict], inventory: dict[str, dict], state: dict) -> tuple[list, list[str]]:
     """What to change: (name, value, places), and what the owner must do."""
-    todo, problems, seen = [], [], set()
+    todo, problems = [], []
+    claims = Counter(place for key in keys for place in key["places"])
     for key in keys:
-        changed = []
+        if any(claims[place] > 1 for place in key["places"]):
+            problems.append(f"{key['name']} : emplacement donné par deux clés")
+            continue
+        changed, unknown = [], []
         for place in key["places"]:
             if place not in inventory:
                 problems.append(f"{key['name']} : emplacement inconnu")
                 continue
-            if place in seen:
-                problems.append(f"{key['name']} : emplacement donné par deux clés")
-                changed = []
-                break
-            seen.add(place)
             if place.startswith("Fichier "):
                 try:
                     current = Path(host(place)).read_text().strip()
                 except OSError:
+                    unknown.append(place)
                     if inventory[place]["sync"] == "auto":
                         problems.append(f"{key['name']} : fichier illisible")
+                    elif moved(state, place, key["value"]):
+                        changed.append(place)
                     continue
                 if current != key["value"].strip():
                     changed.append(place)
-            else:  # neither Docker nor GitHub gives a value back: compare with the last one applied
-                mark = mark_of(state, key["value"])
-                if state["applied"].setdefault(place, mark) != mark:
-                    changed.append(place)
-        types = {inventory[place]["sync"] for place in changed}
+            elif moved(state, place, key["value"]):
+                changed.append(place)
+        if not changed:
+            continue
+        types = {inventory[place]["sync"] for place in changed + unknown}
         if "never" in types:
             problems.append(f"{key['name']} : ne pas changer, remets l'ancienne valeur dans le coffre")
         elif "manual" in types:
             problems.append(f"{key['name']} : changée dans le coffre, à changer à la main dans le service")
-        elif changed:
+        elif not unknown:
             todo.append((key["name"], key["value"], changed))
     return todo, problems
 
@@ -230,12 +245,36 @@ def save(state: dict) -> None:
     os.replace(passing, STATE)
 
 
-def main() -> None:
-    while True:
+def safely() -> float:
+    """One pass that a stop of the container does not cut in the middle of a change."""
+    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    try:
         once()
-        if "--once" in sys.argv:
-            return
-        time.sleep(INTERVAL)
+    finally:
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
+    return time.monotonic()
+
+
+def main() -> None:
+    if "--once" in sys.argv:
+        return once()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # process 1 ignores it otherwise
+    last = safely()
+    while True:
+        watcher = subprocess.Popen(["node", WATCHER], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        with watcher.stdin as out:
+            out.write(login().encode())
+        while True:
+            if select.select([watcher.stdout], [], [], max(0, last + INTERVAL - time.monotonic()))[0]:
+                time.sleep(5)  # several changes in a row make one pass
+                if not os.read(watcher.stdout.fileno(), 65536):
+                    break  # the channel is closed
+            last = safely()
+        watcher.stdout.close()
+        watcher.wait()
+        time.sleep(60)
+        if time.monotonic() > last + INTERVAL:  # the channel may never open
+            last = safely()
 
 
 if __name__ == "__main__":
