@@ -6,7 +6,7 @@ import wasm from "@bitwarden/sdk-internal/bitwarden_wasm_internal_bg.wasm";
 import { refusal } from "./host.js";
 
 const VERSION = "2026.11.2"; // of the official clients this library goes with
-const FIELDS = { service: "Service", project: "Projet", places: "Utilisée dans", created: "Créée le", expires: "Expire le", revoke: "Révoquer", sync: "Synchro", pair: "À changer avec" }
+const FIELDS = { service: "Service", project: "Projet", places: "Utilisée dans", created: "Créée le", expires: "Expire le", revoke: "Révoquer", sync: "Synchro", pair: "À changer avec", targets: "Va dans" }
 export const LOCKED = "Ne pas changer";
 
 let ready;
@@ -86,6 +86,9 @@ async function api(path, method = "GET", body) {
 }
 
 const sync = () => api("/sync?excludeDomains=true");
+
+// For tools/watch.mjs: Vaultwarden's channel for connected applications.
+export const channel = () => `${current().api.replace(/^http/, "ws").replace(/\/api$/, "")}/notifications/hub?access_token=${current().token}`;
 
 // For tools/fill.mjs: a new organisation comes with « Default collection ».
 export async function renameCollection(name) {

@@ -5,7 +5,7 @@ import "./shell.mjs";
 import * as vault from "../web/vault.js";
 import { signUp } from "./signup.mjs";
 
-const { server, email, password, collection, organization, create, keys = [], remove = [], types = {}, together = [] } = JSON.parse(await text(process.stdin));
+const { server, email, password, collection, organization, create, keys = [], remove = [], types = {}, together = [], targets = {} } = JSON.parse(await text(process.stdin));
 const account = { server, email, password, device: randomUUID() };
 try {
   if (create) {
@@ -59,9 +59,10 @@ try {
     const places = key.places.split("\n");
     const groups = together.filter((group) => group.some((place) => places.includes(place))).flat();
     const pair = all.filter((k) => k.id !== key.id && k.places.split("\n").some((place) => groups.includes(place))).map((k) => k.name).join("\n");
-    if (!sync || (sync === key.sync && pair === key.pair)) continue;
+    const words = places.map((place) => targets[place] ?? "").join("\n").trimEnd();
+    if (!sync || (sync === key.sync && pair === key.pair && words === key.targets)) continue;
     try {
-      await vault.save({ ...key, sync, pair });
+      await vault.save({ ...key, sync, pair, targets: words });
       typed++;
     } catch (e) {
       failed.push(`${key.name} : ${e.message}`);

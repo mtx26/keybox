@@ -10,7 +10,7 @@ out=$(list essai-du-banc-2026 false | sh tools/fill.sh || :); says "0 clés rang
 again='{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","keys":[{"name":"C","places":"f4"%s}]}'
 # shellcheck disable=SC2059
 { printf "$again" "" | sh tools/fill.sh >/dev/null; out=$(printf "$again" ',"value":"v4"' | sh tools/fill.sh || :); }; says "1 clés rangées et relues, 0 à remplir à la main, 4 emplacements" "a waiting key receives its value"
-out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","types":{"f1":"Automatique","f2":"À la main","f4":"Ne pas changer"},"together":[["f1","f4"]]}' | sh tools/fill.sh || :); says "2 clés ont reçu leur type" "keys receive their type"
+out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","types":{"f1":"Automatique","f2":"À la main","f4":"Ne pas changer"},"together":[["f1","f4"]],"targets":{"f1":"Lia"}}' | sh tools/fill.sh || :); says "2 clés ont reçu leur type" "keys receive their type"
 out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","reader":{"email":"robot@banc.test","password":"essai-du-robot-2026"}}' | sh tools/fill.sh reader || :); says "il voit 2 clés et ne peut rien changer" "an account that only reads"
 # Node runs in the test's network here; a program uses tools/read.sh.
 npx esbuild tools/read.mjs --bundle --platform=node --format=esm --loader:.wasm=binary --log-level=error --outfile=node_modules/.cache/read.mjs

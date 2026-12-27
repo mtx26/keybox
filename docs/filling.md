@@ -15,6 +15,7 @@
 - A key with a place the vault already knows is skipped, or receives the value if it had none, so a stopped run can be started again. If it stopped between the account and the organisation, make the organisation by hand in Vaultwarden's web page, then use `"create": false`.
 - `types`: `{ "<place>": "Automatique" | "À la main" | "Ne pas changer" }`, written in the field `Synchro` of the keys that have this place; the strictest wins. The app then says what a change does. The app refuses a new value for « Ne pas changer »; Vaultwarden's own page does not know this. The program that applies the keys keeps its own rules.
 - `together`, with `types`: groups of places whose keys must change at the same time, `[["<place>", "<place>"]]`. Written in the field `À changer avec`; the app links these keys.
+- `targets`, with `types`: `{ "<place>": "Lia et coachbox, redémarrent" }`, where the key goes in words, in the field `Va dans`; the app shows it above the exact place.
 - `remove`: a list of places. Keys without a value whose places are all in it go to the vault's trash; a key with a value is never removed.
 - Each stored value is read back and compared.
 
