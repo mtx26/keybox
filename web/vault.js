@@ -79,7 +79,7 @@ async function api(path, method = "GET", body) {
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Bitwarden-Client-Version": VERSION },
     body: body && JSON.stringify(body),
   });
-  if (res.ok) return res.json();
+  if (res.ok) return res.json().catch(() => null); // a deletion answers nothing
   if (method !== "GET") throw new Error("Le coffre a refusé l'enregistrement. Vérifie que le compte a la permission « Edit items » sur la collection.");
   throw new Error("Vaultwarden n'a pas répondu. Réessaie.");
 }
@@ -91,6 +91,12 @@ export async function renameCollection(name) {
   const { client, collection } = current();
   const { name: sealed } = client.vault().collections().encrypt({ ...collection, name });
   await api(`/organizations/${collection.organizationId}/collections/${collection.id}`, "PUT", { name: sealed, externalId: collection.externalId, users: [], groups: [] });
+}
+
+// For tools/fill.mjs: to the vault's trash, and only a key without a value.
+export async function removeEmpty(id) {
+  if ((await decrypt(id)).login?.password) throw new Error("Cette clé a une valeur.");
+  await api(`/ciphers/${id}/delete`, "PUT");
 }
 
 function keep(data) {
