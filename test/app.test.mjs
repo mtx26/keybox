@@ -125,15 +125,12 @@ await step("shows the type, blocks a locked key and links the ones to change tog
   await page.locator(".row", { hasText: "verrou" }).click();
   await seen("#k-type");
   await shot("6-verrou");
-  await page.click("#edit");
-  await seen("#v-edit");
-  assert.ok(await page.locator("#f-edit [name=value]").isHidden());
-  await page.click("#v-edit .back");
-  await seen("#v-key");
+  assert.ok(await page.locator("#edit").isHidden());
   await page.click("#v-key .back");
   await seen("#v-list");
   await page.locator(".row", { hasText: "paire_a" }).first().click();
   await seen("#k-pair");
+  await seen("#edit");
   await page.click("#edit");
   await page.fill("#f-edit [name=value]", "fausse-3");
   await page.click("#f-edit .main");
