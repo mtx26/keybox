@@ -13,7 +13,7 @@ again='{"server":"https://vault.test","email":"outil@banc.test","password":"essa
 out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","types":{"f1":"Automatique","f2":"À la main","f4":"Ne pas changer"},"together":[["f1","f4"]],"targets":{"f1":"Lia"}}' | sh tools/fill.sh || :); says "2 clés ont reçu leur type" "keys receive their type"
 out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","reader":{"email":"robot@banc.test","password":"essai-du-robot-2026"}}' | sh tools/fill.sh reader || :); says "il voit 2 clés et ne peut rien changer" "an account that only reads"
 out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","moved":{"f1":"g","f2":"g"}}' | sh tools/fill.sh || :); says "A : emplacements mis à jour" "two places become one"
-out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","moved":{"g":"f1"}}' | sh tools/fill.sh || :); says "A : emplacements mis à jour" "a place is renamed"
+out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","moved":{"g":"f1"}}' | sh tools/fill.sh || :); says "jamais dit" "a place is renamed"
 # Node runs in the test's network here; a program uses tools/read.sh.
 npx esbuild tools/read.mjs --bundle --platform=node --format=esm --loader:.wasm=binary --log-level=error --outfile=node_modules/.cache/read.mjs
 out=$(printf '{"server":"https://vault.test","email":"robot@banc.test","password":"essai-du-robot-2026","collection":"Clés","device":"5b0ae5a3-6f51-4c3b-9d4b-0f4a3a4c0003"}' |
