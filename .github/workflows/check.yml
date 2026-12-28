@@ -10,11 +10,20 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces its run; every run of main and of a tag finishes.
+concurrency:
+  group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   app:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - &browser
+        name: Download the test's browser during the next steps
+        run: nohup docker pull -q "$(sed -n 's/^playwright=//p' test/run.sh)" >/dev/null 2>&1 &
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -25,10 +34,25 @@ jobs:
       - name: The iOS code bundles
         run: npx expo export --platform ios --output-dir dist
       - name: The page against a real Vaultwarden
-        run: sh test/run.sh
+        run: sh test/run.sh app
+
+  fill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - *browser
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: The filling tool against a real Vaultwarden
+        run: sh test/run.sh fill
 
   sync:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - run: cd sync && python3 -m unittest test_sync
@@ -36,8 +60,9 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [app, sync]
+    needs: [app, fill, sync]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
       packages: write
