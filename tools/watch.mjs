@@ -1,7 +1,7 @@
 // Says « change » on standard output each time Vaultwarden tells connected applications that
 // something changed (docs/sync.md). Same input as read.mjs. Ends when the channel closes.
 import { text } from "node:stream/consumers";
-import "./shell.mjs";
+import { fail } from "./shell.mjs";
 import * as vault from "../web/vault.js";
 
 const PING = 6; // SignalR over MessagePack: [length, [type, …]]
@@ -24,6 +24,6 @@ try {
   // Vaultwarden pings every 15 seconds: silence means a dead connection.
   setInterval(() => Date.now() - heard > 90_000 && process.exit(1), 30_000);
 } catch (e) {
-  console.error(e.message);
-  process.exit(1);
+  fail(e);
+  process.exit();
 }

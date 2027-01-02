@@ -47,6 +47,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: What a reader says of a vault that does not open
+        run: node --test test/read.test.mjs
       - name: The filling tool against a real Vaultwarden
         run: sh test/run.sh fill
 

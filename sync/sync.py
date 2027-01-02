@@ -35,6 +35,7 @@ READER = env("READER", "/app/read.mjs")
 WATCHER = env("WATCHER", "/app/watch.mjs")
 APPLY = env("APPLY", "false") == "true"
 INTERVAL = int(env("INTERVAL", "3600"))  # seconds between two passes when the vault says nothing
+ALERT_AFTER = int(env("ALERT_AFTER", "900"))  # seconds without an answer from the vault before telling it
 NOTIFY_URL = env("NOTIFY_URL", "")  # a Home Assistant notify action, with its token
 NOTIFY_TOKEN = Path(env("NOTIFY_TOKEN_FILE", "/run/secrets/notify_token"))
 GITHUB_TOKEN = Path(env("GITHUB_TOKEN_FILE", "/run/secrets/github_token"))
@@ -42,7 +43,13 @@ GITHUB_OWNER = env("GITHUB_OWNER", "")
 # What a place chosen in the vault may look like: nothing a command could read as an option.
 NAMED = re.compile(r"Secret GitHub Actions [A-Z_][A-Z0-9_]* \([\w-][\w./-]*\)|Secret Docker [a-zA-Z0-9][\w.-]*|Fichier [~/][^\s*]*")
 KINDS = ("Secret Docker ", "Secret GitHub Actions ", "Fichier ")
+RETRY = 60  # seconds between two passes while the vault does not answer
+UNREACHABLE = "coffre illisible : Vaultwarden ne répond pas (raison dans le journal)"
 WAIT = 300  # seconds for a service to run with its new secret
+
+
+class Unreachable(Exception):
+    """The vault did not answer: this may pass by itself."""
 
 
 def docker(*args: str, value: str | None = None) -> str:
@@ -140,7 +147,12 @@ def login() -> str:
 
 
 def read_vault() -> list[dict]:
-    done = subprocess.run(["node", READER], input=login(), capture_output=True, text=True, timeout=120)
+    try:
+        done = subprocess.run(["node", READER], input=login(), capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise Unreachable("lecture arrêtée après 120 s") from None
+    if done.returncode == 75 or done.returncode < 0:  # said by read.mjs, or killed
+        raise Unreachable(done.stderr.strip()[-200:] or f"lecture arrêtée par le signal {-done.returncode}")
     if done.returncode:
         raise RuntimeError(f"coffre illisible : {done.stderr.strip()[-200:]}")
     return json.loads(done.stdout)["keys"]
@@ -245,14 +257,19 @@ def put(place: str, value: str, new: bool) -> None:
         set_file(host(place), value, new)
 
 
-def once() -> None:
+def once(lost: float = float("-inf")) -> bool:
+    """One pass. `lost`: since when the vault does not answer, if it does not. Returns whether it did."""
     state = {"salt": random.token_hex(32), "applied": {}, "created": [], "told": [], "failed": {}}
     if STATE.exists():
         state |= json.loads(STATE.read_text())
-    done, todo = [], []
+    done, todo, answered = [], [], True
     try:
         inventory = {key["places"]: key for key in json.loads(INVENTORY.read_text())}
         todo, problems = plan(read_vault(), inventory, state)
+    except Unreachable as error:
+        answered = False
+        print(f"coffre injoignable : {error}", flush=True)
+        problems = state["told"] + [UNREACHABLE] * (time.monotonic() - lost >= ALERT_AFTER)
     except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
         problems = [str(error)]
     known = {*inventory, *state["created"]} if todo else set()
@@ -291,6 +308,7 @@ def once() -> None:
             problems = [problem for problem in problems if problem in state["told"]]  # tell again next time
     state["told"] = problems
     save(state)
+    return answered
 
 
 def save(state: dict) -> None:
@@ -300,36 +318,39 @@ def save(state: dict) -> None:
     os.replace(passing, STATE)
 
 
-def safely() -> float:
-    """One pass that a stop of the container does not cut in the middle of a change."""
+def safely(lost: float | None) -> tuple[float, float | None]:
+    """One pass that a stop of the container does not cut in the middle of a change. Returns when the
+    next one is due, and since when the vault does not answer."""
+    lost = time.monotonic() if lost is None else lost
     signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
     try:
-        once()
+        answered = once(lost)
     finally:
         signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
-    return time.monotonic()
+    return time.monotonic() + (INTERVAL if answered else RETRY), None if answered else lost
 
 
 def main() -> None:
     if "--once" in sys.argv:
-        return once()
+        once()
+        return
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # process 1 ignores it otherwise
-    last = safely()
+    due, lost = safely(None)
     while True:
         watcher = subprocess.Popen(["node", WATCHER], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         with watcher.stdin as out:
             out.write(login().encode())
         while True:
-            if select.select([watcher.stdout], [], [], max(0, last + INTERVAL - time.monotonic()))[0]:
+            if select.select([watcher.stdout], [], [], max(0, due - time.monotonic()))[0]:
                 time.sleep(5)  # several changes in a row make one pass
                 if not os.read(watcher.stdout.fileno(), 65536):
                     break  # the channel is closed
-            last = safely()
+            due, lost = safely(lost)
         watcher.stdout.close()
         watcher.wait()
         time.sleep(60)
-        if time.monotonic() > last + INTERVAL:  # the channel may never open
-            last = safely()
+        if time.monotonic() > due:  # the channel may never open
+            due, lost = safely(lost)
 
 
 if __name__ == "__main__":

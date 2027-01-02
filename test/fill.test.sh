@@ -16,8 +16,9 @@ out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password
 out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","moved":{"g":"f1"}}' | sh tools/fill.sh || :); says "A : emplacements mis à jour" "a place is renamed"
 # Node runs in the test's network here; a program uses tools/read.sh.
 npx esbuild tools/read.mjs --bundle --platform=node --format=esm --loader:.wasm=binary --log-level=error --outfile=node_modules/.cache/read.mjs
-out=$(printf '{"server":"https://vault.test","email":"robot@banc.test","password":"essai-du-robot-2026","collection":"Clés","device":"5b0ae5a3-6f51-4c3b-9d4b-0f4a3a4c0003"}' |
-  docker run --rm -i --memory 512m -v "$PWD:/w:ro" -w /w $DOCKER_ARGS mcr.microsoft.com/playwright:v1.66.0-noble node node_modules/.cache/read.mjs || :)
+reads() { printf '{"server":"https://vault.test","email":"robot@banc.test","password":"%s","collection":"Clés","device":"5b0ae5a3-6f51-4c3b-9d4b-0f4a3a4c0003"}' "$1" |
+  docker run --rm -i --memory 512m -v "$PWD:/w:ro" -w /w $DOCKER_ARGS mcr.microsoft.com/playwright:v1.66.0-noble node node_modules/.cache/read.mjs 2>&1 || echo "code $?"; }
+out=$(reads essai-du-robot-2026)
 says '"places":["f1"],"value":"-----KEY-----\nabc\n"' "a program reads places and values"
 says '"name":"C"' "with every filled key"
 out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","remove":["f1","f2","f3"]}' | sh tools/fill.sh || :); says "1 clés mises à la corbeille" "an empty key is removed"
@@ -25,3 +26,6 @@ says "aucune autre ne contient" "a key with a value of its own stays"
 says "2 emplacements déjà connus" "nothing else is removed"
 { printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","keys":[{"name":"D","places":"f5","value":"db://me:v4@host"}]}' | sh tools/fill.sh >/dev/null; out=$(printf '{"server":"https://vault.test","email":"outil@banc.test","password":"essai-du-banc-2026","collection":"Clés","remove":["f5"]}' | sh tools/fill.sh || :); }; says "1 clés mises à la corbeille" "a key that contains another one is removed"
 if printf '%s' "$out" | grep -q abc; then echo "FAIL a value was printed"; exit 1; fi
+out=$(reads un-autre-mot-de-passe); says "mot de passe refusé" "a refused password is said"; says "code 1" "as a refusal"
+docker stop "$VAULT" >/dev/null
+out=$(reads essai-du-robot-2026); says "HTTP 502" "a stopped vault is said with its reason"; says "code 75" "as something that may pass"

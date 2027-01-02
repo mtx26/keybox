@@ -19,6 +19,9 @@ function start() {
   }));
 }
 
+// A failure that may pass by itself: its cause, never the answer's text, is for the log of a program.
+const silent = (message) => new Error(message, { cause: refusal.status ? `HTTP ${refusal.status}` : refusal.text || "réponse non comprise" });
+
 export async function open({ server, email, password, device, collection }) {
   await start();
   close();
@@ -36,9 +39,9 @@ export async function open({ server, email, password, device, collection }) {
     ({ Authenticated: answer } = await login.login_via_password({ loginRequest: { clientId: "mobile", device: device_ }, email, password, preloginResponse }));
   } catch {
     if (/two.?factor/i.test(refusal.text)) throw new Error("Ce compte demande une connexion en deux étapes, que l'app ne connaît pas.");
-    if (refusal.status === 429) throw new Error("Trop d'essais. Attends une minute.");
+    if (refusal.status === 429) throw silent("Trop d'essais. Attends une minute.");
     if ([400, 401].includes(refusal.status)) throw new Error("Adresse ou mot de passe refusé.");
-    throw new Error("Vaultwarden ne répond pas. Vérifie l'adresse et la connexion.");
+    throw silent("Vaultwarden ne répond pas. Vérifie l'adresse et la connexion.");
   }
   mine.token = answer.accessToken;
   session = mine;
@@ -80,10 +83,12 @@ async function api(path, method = "GET", body) {
     method,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Bitwarden-Client-Version": VERSION },
     body: body && JSON.stringify(body),
+  }).catch(() => {
+    throw silent("Vaultwarden n'a pas répondu. Réessaie.");
   });
   if (res.ok) return res.json().catch(() => null); // a deletion answers nothing
   if (method !== "GET") throw new Error("Le coffre a refusé l'enregistrement. Vérifie que le compte a la permission « Edit items » sur la collection.");
-  throw new Error("Vaultwarden n'a pas répondu. Réessaie.");
+  throw silent("Vaultwarden n'a pas répondu. Réessaie.");
 }
 
 const sync = () => api("/sync?excludeDomains=true");

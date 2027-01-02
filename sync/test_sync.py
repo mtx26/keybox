@@ -1,3 +1,5 @@
+import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -91,6 +93,75 @@ class Plan(unittest.TestCase):
         state = {"salt": "s", "applied": {}, "created": []}
         self.assertEqual(self.plan(("A", [HUB], "one"), state=state), ([], []))
         self.assertEqual(self.plan(("A", [HUB], "two"), state=state), ([("A", "two", [HUB])], []))
+
+
+class Outage(unittest.TestCase):
+    """Passes one after the other, at the given minute, with what the reader answers."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.target = Path(folder.name) / "key"
+        self.target.write_text("old")
+        inventory = Path(folder.name) / "inventory.json"
+        inventory.write_text(json.dumps([{"places": f"Fichier {self.target}", "sync": "auto"}]))
+        self.told, self.log, self.lost = [], [], None
+        for name, value in {"INVENTORY": inventory, "STATE": Path(folder.name) / "state.json", "HOST": "", "APPLY": True,
+                            "ALERT_AFTER": 900, "login": lambda: "", "notify": self.told.append}.items():
+            self.patch(mock.patch.object(sync, name, value))
+        self.patch(mock.patch("builtins.print", lambda *lines, **_: self.log.extend(lines)))
+
+    def patch(self, patcher):
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def at(self, minute, code=0, said="", value="old", place=None):
+        """Returns in how many seconds the next pass comes."""
+        keys = {"keys": [{"name": "A", "places": [place or f"Fichier {self.target}"], "value": value}]}
+        answer = subprocess.CompletedProcess([], code, json.dumps(keys), said)
+        with mock.patch.object(sync.subprocess, "run", side_effect=[answer if code is not None else subprocess.TimeoutExpired("node", 120)]), \
+                mock.patch.object(sync.time, "monotonic", return_value=minute * 60.0):
+            due, self.lost = sync.safely(self.lost)
+        return due - minute * 60
+
+    def test_one_failure_is_logged_and_tried_again_soon(self):
+        self.assertEqual(self.at(0, 75, "Pas de réponse (HTTP 503)\n"), sync.RETRY)
+        self.assertEqual(self.at(1), sync.INTERVAL)
+        self.assertEqual(self.told, [])
+        self.assertIn("HTTP 503", self.log[0])
+
+    def test_an_outage_is_told_once_and_another_one_again(self):
+        for start in (0, 100):
+            for minute, code in ((0, 75), (14, None), (15, 75), (16, -9), (60, None)):
+                self.at(start + minute, code, "x")
+                self.assertEqual(len(self.told), (start > 0) + (minute >= 15), minute)
+            self.at(start + 61)
+
+    def test_an_answer_ends_the_count(self):
+        for minute, code in ((0, 75), (10, 0), (11, 75), (25, 75)):
+            self.at(minute, code)
+        self.assertEqual(self.told, [])
+
+    def test_a_refusal_is_told_at_once(self):
+        self.assertEqual(self.at(0, 1, "Adresse ou mot de passe refusé."), sync.INTERVAL)
+        self.assertEqual(self.told, ["coffre illisible : Adresse ou mot de passe refusé."])
+
+    def test_a_key_changed_during_the_outage_is_applied_after_it(self):
+        self.at(0, 75)
+        self.at(20, 75)
+        self.at(21, value="new")
+        self.assertEqual(self.target.read_text(), "new")
+        self.assertEqual(self.told[1:], ["A : changée"])
+
+    def test_an_outage_does_not_repeat_the_other_problems(self):
+        for minute, code in ((0, 0), (1, 75), (20, 75), (21, 0)):
+            self.at(minute, code, place="Fichier /unknown")
+        self.assertEqual(self.told, ["A : emplacement inconnu", sync.UNREACHABLE])
+
+    def test_a_single_pass_tells_at_once(self):
+        with mock.patch.object(sync.subprocess, "run", return_value=subprocess.CompletedProcess([], 75, "", "x")):
+            sync.once()
+        self.assertEqual(self.told, [sync.UNREACHABLE])
 
 
 if __name__ == "__main__":

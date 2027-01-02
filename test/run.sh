@@ -31,4 +31,4 @@ chmod 755 "$work"; chmod 644 "$work/root.crt"
   -e "COLLECTION=Default collection" -e OUT=/w/test/out \
   "$playwright" sh -c 'node test/setup.mjs && node test/app.test.mjs'
 
-[ "${1:-}" = app ] || DOCKER_ARGS="--network $n -v $work/root.crt:/root.crt:ro -e NODE_EXTRA_CA_CERTS=/root.crt -e TEST_TLS=1" sh test/fill.test.sh
+[ "${1:-}" = app ] || VAULT="$n-vault" DOCKER_ARGS="--network $n -v $work/root.crt:/root.crt:ro -e NODE_EXTRA_CA_CERTS=/root.crt -e TEST_TLS=1" sh test/fill.test.sh
