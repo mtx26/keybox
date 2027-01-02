@@ -17,6 +17,22 @@ sequenceDiagram
 
 It holds Vaultwarden's notification channel open, so a change is applied within seconds. It also compares everything when it starts, when the channel comes back, and at least once per `INTERVAL`.
 
+## When the vault does not answer
+
+It tries again every minute and writes the reason in its log (HTTP status, network error), never a value. You are notified once per outage, when it has lasted `ALERT_AFTER`; `--once` notifies at the first failure. What changed in the vault meanwhile is applied when it is back. A refusal that will not pass by itself, such as a wrong password or a two-step login, is notified at once.
+
+```mermaid
+stateDiagram-v2
+  state "Comparing every INTERVAL" as ok
+  state "Trying every minute, log only" as silent
+  state "Trying every minute, notified" as told
+  [*] --> ok
+  ok --> silent: no answer
+  silent --> ok: answer
+  silent --> told: ALERT_AFTER
+  told --> ok: answer
+```
+
 ## What it may change
 
 The vault gives the values; the inventory alone says where they may go. It is a JSON list:
@@ -80,6 +96,7 @@ services:
 | `VAULT_COLLECTION` | `Clés` | Collection to read |
 | `APPLY` | `false` | `true` changes the services |
 | `INTERVAL` | `3600` | Longest time between two comparisons, in seconds |
+| `ALERT_AFTER` | `900` | How long the vault may stay without an answer before you are notified, in seconds |
 | `HOST_ROOT`, `HOST_HOME` | `/host`, `/root` | Where the server's files are mounted, and what `~` means |
 | `GITHUB_OWNER` | | Owner of repositories written without one |
 | `GITHUB_TOKEN_FILE` | `/run/secrets/github_token` | Token that may write Actions secrets; without it, the login in `GH_CONFIG_DIR` |

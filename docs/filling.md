@@ -25,3 +25,5 @@ The list holds secrets: send it through a pipe, never a file.
 ## Reading the vault from a program
 
 `tools/read.sh` takes `server`, `email`, `password`, `device` (a UUID, the same each time) and `collection` as JSON on its standard input, and writes `{ "keys": [{ "name", "places": [], "value" }], "unreadable": 0 }`. Keys without a value are left out. It refuses to write to a terminal. An account that can only view the collection is enough: `tools/fill.sh reader` makes one from `{ "server", "email", "password", "collection", "reader": { "email", "password" } }`, where the first account owns the organisation. Vaultwarden must allow invitations.
+
+When the vault does not open, `tools/read.sh` ends with 75 if that may pass by itself (no answer, server in trouble, too many tries) and 1 otherwise; the reason is on its standard error.
